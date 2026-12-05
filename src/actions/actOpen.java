@@ -7,12 +7,10 @@ import java.awt.event.KeyEvent;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.ImageIcon;
-import javax.swing.JOptionPane;
 import javax.swing.KeyStroke;
 
+import fenetres.ChargeFichierXML;
 import fenetres.create;
-import fenetres.filechooserXML;
-import xml.node;
 
 public class actOpen extends AbstractAction{
 
@@ -29,21 +27,11 @@ public class actOpen extends AbstractAction{
     }
 	@Override
 	public void actionPerformed(ActionEvent e) {
-       	new filechooserXML();
-       	if(calc.commandes.fichierAnalyseValide) {
-       		try {
-				calc.commandes.sujetSauvegarde = calc.commandes.sujet.clone();
-			} catch (CloneNotSupportedException e1) {
-				JOptionPane.showMessageDialog(null, e1.toString(), "Erreur", JOptionPane.ERROR_MESSAGE);
-				e1.printStackTrace();
-			}
-       		fenetres.create.constructionTree();
-      		fenetres.create.getTextNodeSelect().afficheChargementFichierAnalyse();
-       	}else {
-       		fenetres.create.getTextNodeSelect().setContentType("text/html");
-       		fenetres.create.getTextNodeSelect().setText("<h1>Ce fichier n'est pas valide.</h1>");
-			calc.commandes.sujet = new node();
-       	}	
+		if (!new ChargeFichierXML().isChargementReussi()) return;
+
+		create.getTree().setVisible(true);
+		create.constructionTree();
+		create.getTextNodeSelect().afficheChargementFichierAnalyse();
 	}
 
 }

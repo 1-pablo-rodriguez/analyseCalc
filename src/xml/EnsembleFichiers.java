@@ -7,6 +7,8 @@ import java.util.regex.Pattern;
 import calc.commandes;
 
 public class EnsembleFichiers {
+	private static final Pattern SUIVI_MODIFICATIONS = Pattern.compile(
+			"<table:tracked-changes(?=[\\s/>])[^>]*?(?:/\\s*>|>.*?</table:tracked-changes\\s*>)", Pattern.DOTALL);
 	private static ArrayList<String> ListeContentTableur = new ArrayList<String>();
 	private static ArrayList<String> ListeNomDossier = new ArrayList<String>();
 	private static ArrayList<String> ListeNomFichierFeedBack = new ArrayList<String>();
@@ -53,25 +55,14 @@ public class EnsembleFichiers {
 	public void AjouteEnsembleAnalyse(String NomDossier, String contentT,String fichierods, 
 		String fichierObjectgraphicTableur, String fichierFeedBack, boolean metaXmlPresent) {
 		
-		String historiques="";
-		 // Regex pour capturer tout le contenu entre <table:tracked-changes> et </table:tracked-changes>
-        String regex = "<table:tracked-changes>(.*?)</table:tracked-changes>";
-        // Compilation du pattern avec le flag DOTALL pour inclure les sauts de ligne
-        Pattern pattern = Pattern.compile(regex, Pattern.DOTALL);
-        Matcher matcher = pattern.matcher(contentT);
-    
-        if (matcher.find()) {
-            // Capture du texte compris entre les balises
-            String capturedText = matcher.group(1);
-            historiques = historiques + capturedText;
-            System.out.println("Texte capturé : " + capturedText);
-        }
-        historiques = "<table:tracked-changes>"+historiques+"</table:tracked-changes>";
-        
-        contentT = contentT.replaceAll(Pattern.quote(historiques), "");
-        
-		ListeContentTableur.add(contentT);
-		ListeHistoriqueTableur.add(historiques);
+		Matcher suivi = SUIVI_MODIFICATIONS.matcher(contentT);
+		StringBuilder historiques = new StringBuilder();
+		while (suivi.find()) {
+			historiques.append(suivi.group());
+		}
+
+		ListeContentTableur.add(suivi.reset().replaceAll(""));
+		ListeHistoriqueTableur.add(historiques.toString());
 		ListeNomDossier.add(NomDossier);
 		ListeObjetGraphicTableur.add(fichierObjectgraphicTableur);
 		ListeFichierods.add(fichierods);

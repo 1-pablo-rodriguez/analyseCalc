@@ -96,6 +96,14 @@ public class feedback2 {
         boolean noteNulle = creerNodeEvaluationEtudiant.noteForceeAZero(analyse::getAttribute);
         double note = creerNodeEvaluationEtudiant.calculNoteFinale(bareme, pointGagner, nbrPointTotal, noteNulle);
         DecimalFormat df = new DecimalFormat("0.00");
+        String avertissement = "";
+        if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
+            avertissement = "Existence d'un fichier identique parmi les fichiers remis";
+        } else if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION_COURTE))) {
+            avertissement = "Détection : durée d'édition trop faible (copier coller ou IA)";
+        } else if (noteNulle) {
+            avertissement = "Généré par une IA";
+        }
 
         List<Element> elements = new ArrayList<>();
         collectFeedbackElements(analyse, elements);
@@ -159,7 +167,7 @@ public class feedback2 {
                 df.format(bareme),
                 df.format(pointGagner),
                 df.format(nbrPointTotal),
-                noteNulle,
+                avertissement,
                 rows
         );
 
@@ -191,7 +199,7 @@ public class feedback2 {
             String bareme,
             String pointGagner,
             String nbrPointTotal,
-            boolean noteNulle,
+            String avertissement,
             List<ResultatRow> rows
     ) {
         StringBuilder sb = new StringBuilder();
@@ -250,8 +258,8 @@ public class feedback2 {
       sb.append("      <div><strong>Note</strong><br><span class=\"note-big\">")
           .append(escapeHtml(note))
           .append("</span>");
-      if (noteNulle) {
-          sb.append("<br><strong class=\"ko\">Généré par une IA</strong>");
+      if (!avertissement.isEmpty()) {
+          sb.append("<br><strong class=\"ko\">").append(escapeHtml(avertissement)).append("</strong>");
       }
       sb.append("</div>\n");
 
@@ -266,8 +274,8 @@ public class feedback2 {
         .append("</div>\n");
 
         sb.append("        </div>\n        <p class=\"muted\" style=\"margin-top:12px;\">");
-        sb.append(noteNulle ? "Les points indiqués correspondent aux critères évalués."
-                : "Calcul : note = barème × (points gagnés / points total)");
+        sb.append(avertissement.isEmpty() ? "Calcul : note = barème × (points gagnés / points total)"
+                : "Les points indiqués correspondent aux critères évalués.");
         sb.append("</p>\n      </div>\n");
 
         sb.append("""

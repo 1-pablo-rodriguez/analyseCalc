@@ -20,6 +20,7 @@ public class creerNodeEvaluationEtudiant extends node{
 	public static final String ATTRIBUT_DATE_CREATION_NULLE = "dateCreationNulle";
 	public static final String ATTRIBUT_CREATEUR_OPENPYXL = "createurOpenpyxl";
 	public static final String ATTRIBUT_DUREE_EDITION_COURTE = "dureeEditionCourte";
+	public static final String ATTRIBUT_FICHIER_IDENTIQUE = "fichierIdentique";
 
 	
 	public creerNodeEvaluationEtudiant() {
@@ -73,15 +74,17 @@ public class creerNodeEvaluationEtudiant extends node{
 				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DATE_CREATION_NULLE))
 				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_BORDURES_REPETEES))
 				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_CREATEUR_OPENPYXL))
-				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DUREE_EDITION_COURTE));
+				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DUREE_EDITION_COURTE))
+				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_FICHIER_IDENTIQUE));
 	}
 
 	private void notationEtudiant(node root, int total, int point, double noteFinale) {
-		node csv = new node("csv");
+		node csv = root.retourneFirstEnfant("csv");
+		if (csv == null) csv = new node("csv", root);
 		double note = commandes.analyse_baremeABC ? 0.0 : noteFinale;
 		double pourcentageReussite = commandes.analyse_baremeABC || total == 0 ? 0.0 : (double) point / total;
+		csv.removeAllContenu();
 		csv.addContenu(root.getAttributs().get("nomEtudiant") + ";" +String.valueOf(note) + ";" + String.valueOf(pourcentageReussite));
-		root.addEnfant(csv);	
 	}
 
 	

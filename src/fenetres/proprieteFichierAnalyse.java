@@ -38,6 +38,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 	private JTextField textFieldNoteFrom;
 	private JTextField textFieldProgression;
 	private JTextField textFieldDateCreation;
+	private final JTextField textFieldDureeEditionMinimale;
 	private JTextArea textAreaCommentaire;
 	private JComboBox<String> comboBoxPresenceMetaSujet;
 	private JComboBox<String> comboBoxBaremeABC;
@@ -484,6 +485,14 @@ public final class proprieteFichierAnalyse extends JFrame {
 		});
 		btnVoirBaremeABC.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/voirmini.png")));
 		contentPane.add(btnVoirBaremeABC, "cell 2 8");
+
+		JLabel labelDureeEditionMinimale = new JLabel("Durée minimale d’édition (en secondes)");
+		labelDureeEditionMinimale.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		textFieldDureeEditionMinimale = new JTextField(Integer.toString(commandes.dureeEditionMinimale), 10);
+		textFieldDureeEditionMinimale.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		labelDureeEditionMinimale.setLabelFor(textFieldDureeEditionMinimale);
+		contentPane.add(labelDureeEditionMinimale, "cell 4 15,alignx left");
+		contentPane.add(textFieldDureeEditionMinimale, "cell 5 15,growx");
 		
 
 		
@@ -496,6 +505,18 @@ public final class proprieteFichierAnalyse extends JFrame {
 				
 				if(verifCoefProgression()&&verifBareme()&&formatDateWriter.isCorrect(textFieldDateCreation.getText())
 						&&VerificationDateDuControle()){
+					int dureeMinimale;
+					try {
+						dureeMinimale = Integer.parseInt(textFieldDureeEditionMinimale.getText().strip());
+						if (dureeMinimale < 0) throw new NumberFormatException();
+					} catch (NumberFormatException erreur) {
+						JOptionPane.showMessageDialog(proprieteFichierAnalyse.this,
+								"Saisissez une durée minimale d’édition en secondes entières, supérieure ou égale à zéro.",
+								"Durée minimale d’édition", JOptionPane.WARNING_MESSAGE);
+						textFieldDureeEditionMinimale.requestFocusInWindow();
+						return;
+					}
+					commandes.sujet.addAttribut(commandes.ATTRIBUT_DUREE_EDITION_MINIMALE, Integer.toString(dureeMinimale));
 					commandes.sujet.getAttributs().put("titre", textFieldTitre.getText() );
 					commandes.sujet.getAttributs().put("auteur", textFieldAuteur.getText() );
 					commandes.sujet.getAttributs().put("metaSujet", textFieldMetaSujet.getText() );
@@ -721,6 +742,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 	 * Actualisation des zones de texte et des combos à l'ouverture de la fenêtre.</br>
 	 */
 	public void actualise() {
+		textFieldDureeEditionMinimale.setText(Integer.toString(commandes.dureeEditionMinimale));
 		if(commandes.sujet.getAttributs().get("titre")!=null){
 			textFieldTitre.setText(commandes.sujet.getAttributs().get("titre"));
 		}else {

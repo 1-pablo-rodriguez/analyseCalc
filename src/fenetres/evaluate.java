@@ -388,36 +388,21 @@ public class evaluate extends JFrame {
 			}
 		});
 		
-		chckbxVerif = new JCheckBox("<html><b>Ne pas vérifier</b> les historiques avant<br>l'évaluation des fichiers.</html>");
-		lblVerifHistorique = new JLabel(new ImageIcon(evaluate.class.getResource("/resources/noverifhistoriquestudent.png")));
+		chckbxVerif = new JCheckBox("<html>Vérifier les correspondances<br>entre les fichiers remis</html>");
+		ImageIcon iconeVerification = new ImageIcon(evaluate.class.getResource("/resources/verifhistoriquestudent.png"));
+		ImageIcon iconeSansVerification = new ImageIcon(evaluate.class.getResource("/resources/noverifhistoriquestudent.png"));
+		lblVerifHistorique = new JLabel(commandes.verifHisto2 ? iconeVerification : iconeSansVerification);
 		panelBoutons.add(lblVerifHistorique, "cell 0 7");
 		chckbxVerif.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		chckbxVerif.setToolTipText("Compare les modifications suivies ou les métadonnées si un historique manque.");
 		panelBoutons.add(chckbxVerif, "flowy,cell 1 7,growx,aligny top");
 		chckbxVerif.setSelected(commandes.verifHisto2);
-		if(commandes.verifHisto2) {
-			chckbxVerif.setToolTipText("Décochez si vous voulez ne pas vérifier l'historique des modifications.");
-			chckbxVerif.setText("<html><b>Vérifier</b> les historiques avant<br>l'évaluation des fichiers.</html>");
-			lblVerifHistorique.setIcon(new ImageIcon(evaluate.class.getResource("/resources/verifhistoriquestudent.png")));
-		}else {
-			chckbxVerif.setToolTipText("Cochez si vous voulez vérifier l'historique des modifications.");
-			chckbxVerif.setText("<html><b>Ne pas vérifier</b> les historiques avant<br>l'évaluation des fichiers.</html>");
-			lblVerifHistorique.setIcon(new ImageIcon(evaluate.class.getResource("/resources/noverifhistoriquestudent.png")));
-		}
-		chckbxVerif.addChangeListener(new ChangeListener() {
-			public void stateChanged(ChangeEvent e) {
-				if(chckbxVerif.isSelected()) {
-					lblVerifHistorique.setIcon(new ImageIcon(evaluate.class.getResource("/resources/verifhistoriquestudent.png")));
-					commandes.verifHisto2=true;
-					chckbxVerif.setToolTipText("Décochez si vous voulez ne pas vérifier l'historique des modifications.");
-					chckbxVerif.setText("<html><b>Vérifier</b> les historiques avant<br>l'évaluation des fichiers.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("verifHisto2", "true" );
-				}else {
-					chckbxVerif.setToolTipText("Cochez si vous voulez vérifier l'historique des modifications.");
-					lblVerifHistorique.setIcon(new ImageIcon(evaluate.class.getResource("/resources/noverifhistoriquestudent.png")));
-					commandes.verifHisto2=false;
-					chckbxVerif.setText("<html><b>Ne pas vérifier</b> les historiques avant<br>l'évaluation des fichiers.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("verifHisto2", "false" );
-				}
+		chckbxVerif.addItemListener(e -> {
+			commandes.verifHisto2 = chckbxVerif.isSelected();
+			lblVerifHistorique.setIcon(commandes.verifHisto2 ? iconeVerification : iconeSansVerification);
+			node evaluation = commandes.evaluationChargeEnMemoire;
+			if (evaluation != null) {
+				evaluation.addAttribut("verifHisto2", Boolean.toString(commandes.verifHisto2));
 			}
 		});
 		

@@ -168,6 +168,9 @@ public class commandes {
 	public static boolean analyse_controleDateModificationMini = false;
 	public static double analyse_notefrom=20;
 	public static Date analyse_modificationDateMini = null;
+	public static final String ATTRIBUT_DUREE_EDITION_MINIMALE = "dureeEditionMinimale";
+	public static final int DUREE_EDITION_MINIMALE_PAR_DEFAUT = 300;
+	public static int dureeEditionMinimale = DUREE_EDITION_MINIMALE_PAR_DEFAUT;
 	public static int analysis_nbr_Ligne_maxi = 130;
 	public static int NbrColonneMax = 30;
 	
@@ -222,6 +225,7 @@ public class commandes {
 		 analyse_baremeABC=false;
 		 analyse_progression=1;
 		 analyse_bareme=20;
+		 dureeEditionMinimale = DUREE_EDITION_MINIMALE_PAR_DEFAUT;
 		 analyse_tolerance_characters = 5;
 		 analyse_tolerance_text = 0.79;
 		 analyse_number_match = 2;

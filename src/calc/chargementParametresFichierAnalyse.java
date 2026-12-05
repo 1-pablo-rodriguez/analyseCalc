@@ -5,10 +5,28 @@ import xml.node;
 
 public class chargementParametresFichierAnalyse {
 
+	private static int lireDureeEditionMinimale(node sujet) {
+		if (sujet != null) {
+			String valeur = sujet.getAttributs().get(commandes.ATTRIBUT_DUREE_EDITION_MINIMALE);
+			if (valeur != null) {
+				try {
+					int secondes = Integer.parseInt(valeur.strip());
+					if (secondes >= 0) return secondes;
+				} catch (NumberFormatException e) {
+					// Une ancienne valeur invalide est remplacée par le seuil par défaut en mémoire.
+				}
+			}
+		}
+		return commandes.DUREE_EDITION_MINIMALE_PAR_DEFAUT;
+	}
+
 	/**
 	 * Chargement des paramètres du fichier d'analyse.</br>
 	 */
 	public  chargementParametresFichierAnalyse() {
+		commandes.dureeEditionMinimale = lireDureeEditionMinimale(commandes.sujet);
+		node evaluation = commandes.evaluationChargeEnMemoire;
+		if (evaluation == null) evaluation = new node();
 		
 		try {
 			
@@ -158,23 +176,23 @@ public class chargementParametresFichierAnalyse {
 			//**********************************
 			//** importation des fichier CSV  **
 			//**********************************
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("csv_encoding")) {
-				commandes.csv_encoding = commandes.evaluationChargeEnMemoire.getAttributs().get("csv_encoding");
+			if(evaluation.isHasAttributs("csv_encoding")) {
+				commandes.csv_encoding = evaluation.getAttributs().get("csv_encoding");
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("csv_separator")) {
-				commandes.csv_separator = commandes.evaluationChargeEnMemoire.getAttributs().get("csv_separator");
+			if(evaluation.isHasAttributs("csv_separator")) {
+				commandes.csv_separator = evaluation.getAttributs().get("csv_separator");
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("import_moodle_email")) {
-				commandes.import_moodle_email = commandes.evaluationChargeEnMemoire.getAttributs().get("import_moodle_email");
+			if(evaluation.isHasAttributs("import_moodle_email")) {
+				commandes.import_moodle_email = evaluation.getAttributs().get("import_moodle_email");
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("import_moodle_name")) {
-				commandes.import_moodle_name = commandes.evaluationChargeEnMemoire.getAttributs().get("import_moodle_name");
+			if(evaluation.isHasAttributs("import_moodle_name")) {
+				commandes.import_moodle_name = evaluation.getAttributs().get("import_moodle_name");
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("import_moodle_firstname")) {
-				commandes.import_moodle_firstname = commandes.evaluationChargeEnMemoire.getAttributs().get("import_moodle_firstname");
+			if(evaluation.isHasAttributs("import_moodle_firstname")) {
+				commandes.import_moodle_firstname = evaluation.getAttributs().get("import_moodle_firstname");
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("import_moodle_id")) {
-				commandes.import_moodle_id = commandes.evaluationChargeEnMemoire.getAttributs().get("import_moodle_id");
+			if(evaluation.isHasAttributs("import_moodle_id")) {
+				commandes.import_moodle_id = evaluation.getAttributs().get("import_moodle_id");
 			}
 			
 			
@@ -183,11 +201,11 @@ public class chargementParametresFichierAnalyse {
 			//*******************************************************************
 			//** Charge pour la taille et le nom de l'archive de l'archive ZIP **
 			//*******************************************************************
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("zip_size")) {
-				commandes.zip_size =  Long.valueOf(commandes.evaluationChargeEnMemoire.getAttributs().get("zip_size"));
+			if(evaluation.isHasAttributs("zip_size")) {
+				commandes.zip_size =  Long.valueOf(evaluation.getAttributs().get("zip_size"));
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("zip_name")) {
-				commandes.nameZip =  commandes.evaluationChargeEnMemoire.getAttributs().get("nameZip");
+			if(evaluation.isHasAttributs("zip_name")) {
+				commandes.nameZip =  evaluation.getAttributs().get("nameZip");
 			}
 			
 			
@@ -196,25 +214,25 @@ public class chargementParametresFichierAnalyse {
 			//************************************************
 			//** Charge les nouvelles tolérances pour texte **
 			//************************************************
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("tolerance_characters")) {
-				commandes.tolerance_characters = Integer.valueOf(commandes.evaluationChargeEnMemoire.getAttributs().get("tolerance_characters"));
+			if(evaluation.isHasAttributs("tolerance_characters")) {
+				commandes.tolerance_characters = Integer.valueOf(evaluation.getAttributs().get("tolerance_characters"));
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("tolerance_text")) {
-				commandes.tolerance_text = Double.valueOf(commandes.evaluationChargeEnMemoire.getAttributs().get("tolerance_text"));
+			if(evaluation.isHasAttributs("tolerance_text")) {
+				commandes.tolerance_text = Double.valueOf(evaluation.getAttributs().get("tolerance_text"));
 			}
 			
 						
 			//************************************************************
 			//** Charge les paramètres pour analyse de l'historique     **
 			//************************************************************
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("number_match")) {
-				commandes.number_match = Integer.valueOf(commandes.evaluationChargeEnMemoire.getAttributs().get("number_match"));
+			if(evaluation.isHasAttributs("number_match")) {
+				commandes.number_match = Integer.valueOf(evaluation.getAttributs().get("number_match"));
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("mini_number_modification")) {
-				commandes.mini_number_modification = Integer.valueOf(commandes.evaluationChargeEnMemoire.getAttributs().get("mini_number_modification"));
+			if(evaluation.isHasAttributs("mini_number_modification")) {
+				commandes.mini_number_modification = Integer.valueOf(evaluation.getAttributs().get("mini_number_modification"));
 			}
-			if(commandes.evaluationChargeEnMemoire.isHasAttributs("nombres_modifications_simultané_maxi")) {
-				commandes.nombres_modifications_simultané_maxi = Integer.valueOf(commandes.evaluationChargeEnMemoire.getAttributs().get("nombres_modifications_simultané_maxi"));
+			if(evaluation.isHasAttributs("nombres_modifications_simultané_maxi")) {
+				commandes.nombres_modifications_simultané_maxi = Integer.valueOf(evaluation.getAttributs().get("nombres_modifications_simultané_maxi"));
 			}
 			
 			
