@@ -1,0 +1,916 @@
+package fenetres;
+
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
+import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.Enumeration;
+
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.ImageIcon;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTextArea;
+import javax.swing.JToggleButton;
+import javax.swing.JToolBar;
+import javax.swing.JTree;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+import javax.swing.UnsupportedLookAndFeelException;
+import javax.swing.plaf.SplitPaneUI;
+import javax.swing.plaf.basic.BasicSplitPaneUI;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeCellRenderer;
+import javax.swing.tree.TreeNode;
+import javax.swing.tree.TreePath;
+import javax.swing.tree.TreeSelectionModel;
+
+import actions.actAPropos;
+import actions.actAbout;
+import actions.actAfficheInformationFichierAnalyse;
+import actions.actAttribut;
+import actions.actCollapseAll;
+import actions.actCollapseNode;
+import actions.actDocumentation;
+import actions.actDownNode;
+import actions.actEvalueFalse;
+import actions.actEvalueTrue;
+import actions.actEvaluer;
+import actions.actEvaluerTousEnfantsFalse;
+import actions.actEvaluerTousEnfantsTrue;
+import actions.actExit;
+import actions.actExpandAll;
+import actions.actExpandNode;
+import actions.actNewFichierAnalyse;
+import actions.actNodeFichier;
+import actions.actOpen;
+import actions.actOpenBaseEvaluation;
+import actions.actSave;
+import actions.actSaveAs;
+import actions.actSaveEvaluation;
+import actions.actSetting;
+import actions.actTitre1;
+import actions.actTitre2;
+import actions.actTitre3;
+import actions.actTotalPoint;
+import actions.actTotalPointNode;
+import actions.actUpNode;
+import calc.commandes;
+import menu.CreatePopupMenu;
+import net.miginfocom.swing.MigLayout;
+import xml.node;
+
+
+
+/**
+ * analyseCalc
+ * @author pabr6
+ *
+ */
+public final class create extends JFrame {
+
+	private static final long serialVersionUID = 1L;
+	// les éléments de create
+	 private static JTree tree = new JTree();
+	 private static afficheText textNodeSelect = new afficheText();
+	 private JToolBar toolBarPrincipal;
+	 private JMenuBar menuBar = new JMenuBar();
+	 private static JButton buttonEvaluate;
+	 private static JToggleButton tglbtnTousLesNodes;
+	 private static JScrollPane ScrollPaneTableBouton = new JScrollPane( );
+	 private static JScrollBar verticalScrollBar = ScrollPaneTableBouton.getVerticalScrollBar();
+	 private static JLabel lblInfo = new JLabel("Fichier d'analyse");
+	 private JPanel panelDroiteBoutons= new JPanel();
+	 public static boolean isDispose = true;
+	 
+	 private static create instance;
+
+	 static {
+		tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
+		tree.addMouseListener(new MouseAdapter() {
+			@Override
+			public void mousePressed(MouseEvent e) {
+				afficherMenuAuClic(e);
+			}
+
+			@Override
+			public void mouseReleased(MouseEvent e) {
+				afficherMenuAuClic(e);
+			}
+
+			@Override
+			public void mouseClicked(MouseEvent e) {
+				if (!SwingUtilities.isLeftMouseButton(e) || e.isPopupTrigger()) return;
+				TreePath chemin = tree.getPathForLocation(e.getX(), e.getY());
+				if (chemin == null || !chemin.equals(tree.getSelectionPath())) return;
+				afficherNoeudSelectionne();
+				if (chemin.getLastPathComponent() instanceof DefaultMutableTreeNode selection
+						&& selection.getUserObject() instanceof node nod && node.estNomCommentaire(nod.getNameNode())) {
+					if (e.getClickCount() == 2) modifierCommentaire(nod);
+					return;
+				}
+				if (tree.isCollapsed(chemin)) tree.expandPath(chemin);
+				else tree.collapsePath(chemin);
+			}
+		});
+
+		String actionMenu = "menuContextuelArbre";
+		tree.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_CONTEXT_MENU, 0), actionMenu);
+		tree.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_F10, InputEvent.SHIFT_DOWN_MASK), actionMenu);
+		tree.getActionMap().put(actionMenu, new AbstractAction() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				Rectangle position = tree.getPathBounds(tree.getSelectionPath());
+				if (position != null) afficherMenuArbre(position.x, position.y + position.height);
+			}
+		});
+
+		installerRaccourciTitre(new actTitre1());
+		installerRaccourciTitre(new actTitre2());
+		installerRaccourciTitre(new actTitre3());
+	 }
+
+	private static void installerRaccourciTitre(Action action) {
+		KeyStroke raccourci = (KeyStroke) action.getValue(Action.ACCELERATOR_KEY);
+		tree.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(raccourci, raccourci);
+		tree.getActionMap().put(raccourci, action);
+	}
+   
+	/**
+	 * Create the application.
+	 */
+	public create() {
+		try {
+			initialize();
+		} catch (UnsupportedLookAndFeelException e) {
+			e.printStackTrace();
+		}
+		setVisible(true);
+	}
+	
+	public static create getInstance() {
+        if (isDispose) {
+            instance = new create();
+        }
+        instance.setVisible(true);
+        lectureFichierDejaCharger();
+        refreshLabelInfo();
+        positionScrollDebut();
+        isDispose = false;
+        return instance;
+    }
+	
+	/**
+	 * Ferme la fenêtre et quitte.
+	 */
+	public static void fermeCreate() {
+		if(!isDispose) {
+			isDispose=true;
+			instance.dispose();
+		}
+	}
+	
+
+	/**
+	 * Initialize the contents of the frame.
+	 * @throws UnsupportedLookAndFeelException 
+	 */
+	private void initialize() throws UnsupportedLookAndFeelException {
+		
+		setBackground(new Color(255, 255, 255));
+		setSize(1200,800);
+		int screenWidth = (int) java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().getWidth();
+		int screenHeight = (int) java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().getHeight();
+		setLocation(( (screenWidth) - getWidth()) / 2, (screenHeight - getHeight()) / 2);
+
+		setLocationRelativeTo( null );
+		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+		
+		ImageIcon img = new ImageIcon(mainApp.class.getResource("/resources/evalcalc.png"));
+		setTitle(commandes.Titre + " - " + commandes.version + " " + commandes.branch);
+		setIconImage(img.getImage());
+		
+		// Construction et injection de la barre de menu
+		setJMenuBar( this.createMenuBar() );
+		
+		// coloration et nombre de ligne de l'arbre
+		tree.setBackground(new Color(255, 255, 255));
+		tree.setVisibleRowCount(30);
+		
+		// Ajoute le menu contextuel de la tree
+		tree.setComponentPopupMenu(null);
+
+		this.createToolBar();
+		
+		FlowLayout layout = new FlowLayout(FlowLayout.LEFT);
+        toolBarPrincipal.setLayout(layout);
+		getContentPane().add(toolBarPrincipal,BorderLayout.NORTH);
+		
+       //this.CreatePopupMenu(null);
+ 
+       JPanel panelLeft = new JPanel();
+       panelLeft.setLayout(new BorderLayout());
+       
+       JPanel panelNorth = new JPanel();
+       panelNorth.setLayout(new GridLayout(2,1,0,0));
+       
+       JScrollPane leftScrollPane = new JScrollPane( );
+       leftScrollPane.setPreferredSize( new Dimension(400, 0) );
+       
+       JLabel lblNewLabel = new JLabel("");
+       lblNewLabel.setIcon(new ImageIcon(create.class.getResource("/resources/accueil fichier anlyse.png")));
+       panelNorth.add(lblNewLabel);
+       lblInfo.setFont(new Font("Tahoma", Font.BOLD, 12));
+       
+       panelNorth.add(lblInfo);
+       
+       panelLeft.add(panelNorth,BorderLayout.NORTH);
+       
+       panelLeft.add(leftScrollPane,BorderLayout.CENTER);
+       
+       JScrollPane rightScrollPane = new JScrollPane();
+
+       textNodeSelect.setBackground(Color.LIGHT_GRAY);
+       textNodeSelect.setBackground(Color.LIGHT_GRAY);
+
+	    // Récupère la police actuelle et change juste la taille
+	    Font current = textNodeSelect.getFont();
+	    textNodeSelect.setFont(current.deriveFont((float) 20)); // 20pt
+
+	    ScrollPaneTableBouton = new JScrollPane( );
+	   	panelDroiteBoutons.setBackground(Color.LIGHT_GRAY);
+	
+	   	panelDroiteBoutons.setBorder(null);
+		panelDroiteBoutons.setLayout(new MigLayout("", "[40px:n,fill][40px:n,fill][40px:n,fill][40px:n,fill][40px:n,fill][40px:n,fill]", "[20px][40px][40px][60px][60px][60px][60px][60px][60px][60px][60px][60px][60px]"));
+		   
+	   	rightScrollPane.setViewportView(panelDroiteBoutons);
+	   	ScrollPaneTableBouton.setViewportView(textNodeSelect);
+	   	
+	   	JSplitPane splitPane2 = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, rightScrollPane, ScrollPaneTableBouton );
+	    splitPane2.setBounds(10, 10, 1364, 783);
+	    splitPane2.setDividerLocation(0.4);
+	    splitPane2.setOneTouchExpandable(true);
+	    SplitPaneUI spui = splitPane2.getUI();
+	    if (spui instanceof BasicSplitPaneUI) {
+	        ((BasicSplitPaneUI) spui).getDivider().addMouseListener(new MouseAdapter() {
+	            @Override
+	            public void mouseClicked(MouseEvent arg0) {
+	                if (arg0.getClickCount() == 2) {
+	             	   Dimension size1 = rightScrollPane.getPreferredSize();
+	                    int dividerLocation = splitPane2.getOrientation() == JSplitPane.HORIZONTAL_SPLIT ?
+	                            size1.width : size1.height;
+	                    splitPane2.setDividerLocation(dividerLocation);
+	                }
+	            }
+	        });
+	    }
+    
+	    JSplitPane splitPane1 = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, panelLeft, splitPane2 );
+	    splitPane1.setBounds(10, 10, 1364, 783); //10, 10, 1364, 783
+	    splitPane1.setDividerLocation(0.25);
+	   
+	
+	    leftScrollPane.setViewportView(tree);
+	    tree.setFont(new Font("Tahoma", Font.PLAIN, 16));
+	    
+	    getContentPane().add(splitPane1, BorderLayout.CENTER);
+	       
+	    if(commandes.fichierAnalyseValide) {
+	    	tree.setVisible(true);
+	    	constructionTree(); 
+	    }else {
+	    	tree.setVisible(false);
+	    }
+
+	   this.setExtendedState(MAXIMIZED_BOTH);
+	   rightScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
+	   
+	   positionScrollDebut();
+	   ListenerAction();
+
+       
+	}
+	
+	
+	/**
+	 * Gestion de la fermeture de la fenêtre.
+	 */
+	private void ListenerAction() {
+		/**
+		 * Fermeture de la fenêtre.
+		 */
+		addWindowListener(new java.awt.event.WindowAdapter() {
+		    @Override
+		    public void windowClosing(java.awt.event.WindowEvent windowEvent) {
+		    	 new actExit().actionPerformed(null);
+		    }
+		});
+		
+		
+	}
+	
+	
+//	/**
+//	 * Création du menu contextuel du tree
+//	 * @return
+//	 */
+//	private void CreatePopupMenu2(node nod) {
+//		
+//		if(nod!=null) {
+//			
+//			boolean nodeSetting = false;
+//			boolean nodeFormatageDirectePasDeTitrePasAddMenu = false;
+//			
+//			
+//			node nodStyleParent = nod.retourneParentAyantLAttribut("style:name");
+//			if(nodStyleParent!=null) {
+//				String nomDuStle = nodStyleParent.getAttributs().get("style:name");
+//				Pattern p = Pattern.compile("^P[0-9]{1,}$|^T[0-9]{1,}$");
+//				Matcher m = p.matcher(nomDuStle);
+//				if(m.find()) {
+//					nodeFormatageDirectePasDeTitrePasAddMenu = true;
+//				}
+//			}
+//			
+//			
+//			
+//			//Menu Evaluer
+//			JMenu mnEvaluer = new JMenu("Evaluer");
+//			mnEvaluer.add(new actEvalueTrue());
+//			mnEvaluer.add(new actEvalueFalse());
+//			
+//			//Menu arbre
+//			JMenu mnManageTree = new JMenu("Arbre");
+//			mnManageTree.add(new actUpNode());
+//			mnManageTree.add(new actDownNode());
+//			mnManageTree.addSeparator();
+//			mnManageTree.add(new actExpandAll());
+//			mnManageTree.add(new actExpandNode());
+//			mnManageTree.addSeparator();
+//			mnManageTree.add(new actCollapseAll());
+//			mnManageTree.add(new actCollapseNode());
+//			
+//			//Menu Saut niveau >1
+//			JMenu mnSaut = new JMenu("Saut de ligne avant");
+//			mnSaut.setIcon( new ImageIcon(create.class.getResource("/resources/sautmini.png")));
+//			mnSaut.add(new actsauttrue());
+//			mnSaut.add(new actsautfalse());
+//			
+//			//Menu saut niveau = 1
+//			//Menu Saut
+//			JMenu mnSautNiveau1 = new JMenu("Saut de ligne avant");
+//			mnSautNiveau1.setIcon( new ImageIcon(create.class.getResource("/resources/sautmini.png")));
+//			mnSautNiveau1.add(new actsauttrue());
+//			mnSautNiveau1.add(new actsautfalse());
+//			
+//			
+//			//Menu Titre niveau > 1
+//			JMenu mnTitre = new JMenu("Titre");
+//			mnTitre.setIcon( new ImageIcon(create.class.getResource("/resources/titremini.png")));
+//			mnTitre.add(new actTitrePrincipal());
+//			mnTitre.add(new actTitre1());
+//			mnTitre.add(new actTitre2());
+//			mnTitre.add(new actTitre3());
+//			mnTitre.addSeparator();
+//			mnTitre.add(new actSupprimeTitre());
+//			
+//			//Menu Titre niveau = 1
+//			JMenu mnTitreNiveau1 = new JMenu("Titre");
+//			mnTitreNiveau1.setIcon( new ImageIcon(create.class.getResource("/resources/titremini.png")));
+//			mnTitreNiveau1.add(new actTitrePrincipal());
+//			mnTitreNiveau1.add(new actTitre1());
+//			mnTitreNiveau1.add(new actTitre2());
+//			mnTitreNiveau1.add(new actTitre3());
+//			mnTitreNiveau1.addSeparator();
+//			mnTitreNiveau1.add(new actSupprimeTitre());
+//			
+//			//Menu ajoute un lien de menu niveau 1 
+//			JMenu mnAddMenuNiveau1= new JMenu("Lien"); //addMenu
+//			mnAddMenuNiveau1.setIcon( new ImageIcon(create.class.getResource("/resources/addmenumini.png")));
+//			mnAddMenuNiveau1.add(new actAddMenuTrue());
+//			mnAddMenuNiveau1.add(new actAddMenuFalse());
+//			
+//			//Menu ajoute un lien de menu niveau sup 1
+//			JMenu mnAddMenuNiveauSup1= new JMenu("Lien"); //addMenu
+//			mnAddMenuNiveauSup1.setIcon( new ImageIcon(create.class.getResource("/resources/addmenumini.png")));
+//			mnAddMenuNiveauSup1.add(new actAddMenuTrue());
+//			mnAddMenuNiveauSup1.add(new actAddMenuFalse());
+//
+//			
+//			//Menu Evaluer présence d'un nodeAC pour les nodes de niveau > 1
+//			JMenu mnEvalNameNode = new JMenu("Evaluer la présence du nodeAC");
+//			mnEvalNameNode.setIcon(new ImageIcon(create.class.getResource("/resources/evalnodemini.png")));
+//			mnEvalNameNode.add(new actEvalNameNodeOui());
+//			mnEvalNameNode.add(new actEvalNameNodeNon());
+//
+//			
+//			//Menu evalNamePage (pour les nodes page)
+//			JMenu mnEvalNamePage = new JMenu("Evaluer le nom de la page");
+//			mnEvalNamePage.setIcon(new ImageIcon(create.class.getResource("/resources/evalnamepagemini.png")));
+//			mnEvalNamePage.add(new actEvalNamePageOui());
+//			mnEvalNamePage.add(new actEvalNamePageNon());
+//
+//			
+//			//Menu Représentation dans le feedback
+//			JMenu mnPourFeedback = new JMenu("Pour représentation feedback");
+//			mnPourFeedback.add(mnSaut);
+//			if(!nodeFormatageDirectePasDeTitrePasAddMenu) {
+//				mnPourFeedback.addSeparator();
+//				mnPourFeedback.add(mnTitre);
+//				mnPourFeedback.addSeparator();
+//				mnPourFeedback.add(mnAddMenuNiveauSup1);
+//			}
+//			
+//			
+//			//***************************
+//			//** Menu nodeAC niveau = 1 ***
+//			//***************************
+//			JMenu mnNiveau1 = new JMenu("Attributs aW, niveau 1 ");
+//			mnNiveau1.setIcon( new ImageIcon(create.class.getResource("/resources/attributanalysewritermini.png")));
+//			mnNiveau1.add(new actCoefficient());
+//			mnNiveau1.addSeparator();
+//			mnNiveau1.add(mnSautNiveau1);
+//			mnNiveau1.addSeparator();
+//			mnNiveau1.add(mnTitreNiveau1);
+//			mnNiveau1.addSeparator();
+//			mnNiveau1.add(mnAddMenuNiveau1);
+//			
+//
+//
+//			//*********************************************
+//			//** La popupMenu qui s'affiche sur le tree ***
+//			//*********************************************
+//			JPopupMenu mnPopupTree = new JPopupMenu();
+//			if(!nodeSetting) {
+//				mnPopupTree.add(mnEvaluer);
+//			}
+//			if(nod.getLevel()==1 ) {
+//				mnPopupTree.addSeparator();
+//				mnPopupTree.add(mnNiveau1);
+//			}
+//			
+//			//Pour les nodes de niveau supérieur à 1
+//			if(nod.getLevel()>1 ) {
+//				mnPopupTree.addSeparator();
+//				mnPopupTree.add(mnPourFeedback);
+//				mnPopupTree.addSeparator();
+//				mnPopupTree.add(new actAttribut());
+//			}
+//			
+//			
+//			mnPopupTree.addSeparator();
+//			mnPopupTree.add(mnManageTree);
+//			mnPopupTree.addSeparator();
+//			mnPopupTree.add(new actDeleteNode());
+//
+//			
+//			tree.setComponentPopupMenu(mnPopupTree);
+//		}		
+//	}
+	
+	
+
+	
+	/* Methode de construction de la barre de menu */
+	private JMenuBar createMenuBar() {
+
+       // La barre de menu à proprement parler
+       menuBar = new JMenuBar();
+
+       // Définition du menu déroulant "File" et de son contenu
+       JMenu mnuFile = new JMenu( "Fichier" );
+       mnuFile.setMnemonic( 'F' );
+
+       /*JMenuItem mnuNewFile =*/
+       mnuFile.add( new actOpen() );
+       mnuFile.add( new actNewFichierAnalyse() );
+       mnuFile.addSeparator();
+       mnuFile.add( new actSave() );
+       mnuFile.add( new actSaveAs() );
+       mnuFile.addSeparator();
+       mnuFile.add( new actExit() );
+       
+       menuBar.add(mnuFile);
+       
+       // Définition du menu déroulant "Edit" et de son contenu
+       JMenu mnuEdit = new JMenu( "Edition" );
+       mnuEdit.setMnemonic( 'E' );
+      
+       menuBar.add(mnuEdit);
+       
+       JMenu mnAffiche = new JMenu("Affichage");
+       menuBar.add(mnAffiche);
+       
+
+       
+       // Définition du menu Node
+       JMenu mnNode = new JMenu("Modifier");
+       mnNode.add( new actNodeFichier() );
+       mnNode.addSeparator();
+       menuBar.add(mnNode);
+		
+		//Menu arbre
+		JMenu mnManageTree = new JMenu("Arbre");
+		mnManageTree.add(new actUpNode());
+		mnManageTree.add(new actDownNode());
+		mnManageTree.addSeparator();
+		mnManageTree.add(new actExpandAll());
+		mnManageTree.add(new actExpandNode());
+		mnManageTree.addSeparator();
+		mnManageTree.add(new actCollapseAll());
+		mnManageTree.add(new actCollapseNode());
+		mnNode.add(mnManageTree);
+		mnNode.addSeparator();
+		 
+		//Définition Evaluer
+	    JMenu mnEvaluer = new JMenu("Evaluer");
+	    mnEvaluer.add(new actEvalueTrue());
+	    mnEvaluer.add(new actEvalueFalse());
+	    mnNode.add(mnEvaluer);
+		
+	    
+       
+    // Définition du menu déroulant "Création évaluation" et de son contenu
+       JMenu mnuExercice = new JMenu( "Création évaluation" );
+       mnuExercice.setMnemonic( 'N' );
+       mnuExercice.add(new actEvaluer());
+       
+       menuBar.add(mnuExercice);
+
+       // Définition du menu déroulant "Help" et de son contenu
+       JMenu mnuHelp = new JMenu( "Aide" );
+       mnuHelp.setMnemonic( 'H' );
+       
+       mnuHelp.add( new actAPropos());
+       mnuHelp.add( new actDocumentation());
+       
+       menuBar.add( mnuHelp );
+       
+       return menuBar;
+   }
+
+   /* Methode de construction de la barre d'outils */
+   private void createToolBar() {
+	   toolBarPrincipal = new JToolBar();
+       toolBarPrincipal.setFloatable(true);
+       toolBarPrincipal.setRollover(true);
+
+       toolBarPrincipal.setName("outils principaux");
+       
+       JButton btnChargeEvaluation = toolBarPrincipal.add( new actOpenBaseEvaluation() );
+       btnChargeEvaluation.setIcon(new ImageIcon(create.class.getResource("/resources/BaseEvaluations.png")));
+       btnChargeEvaluation.setHideActionText(true);
+       toolBarPrincipal.add(btnChargeEvaluation);
+       
+       JButton btnSaveEvaluation = toolBarPrincipal.add( new actSaveEvaluation() );
+       btnSaveEvaluation.setIcon(new ImageIcon(create.class.getResource("/resources/saveEvaluation.png")));
+       btnSaveEvaluation.setHideActionText(true);
+       toolBarPrincipal.add(btnSaveEvaluation);
+       
+       toolBarPrincipal.addSeparator();
+       
+       JButton btnNewFichierAnalyse = toolBarPrincipal.add( new actNewFichierAnalyse() );
+       btnNewFichierAnalyse.setIcon(new ImageIcon(create.class.getResource("/resources/fichierODF.png")));
+       btnNewFichierAnalyse.setHideActionText(true);
+       toolBarPrincipal.add(btnNewFichierAnalyse);
+       
+       toolBarPrincipal.addSeparator();
+       
+       buttonEvaluate = toolBarPrincipal.add( new actEvaluer() );
+       buttonEvaluate.setIcon(new ImageIcon(create.class.getResource("/resources/versevaluate.png")));
+       
+       toolBarPrincipal.addSeparator();
+       
+       JButton btnAfficheInformationFichierAnalyse = toolBarPrincipal.add( new actAfficheInformationFichierAnalyse() );
+
+       btnAfficheInformationFichierAnalyse.setIcon(new ImageIcon(create.class.getResource("/resources/fichierAnalyseInfo.png")));
+       btnAfficheInformationFichierAnalyse.setHideActionText(true);
+       toolBarPrincipal.add(btnAfficheInformationFichierAnalyse);
+       
+       JButton btnNodeFichier = toolBarPrincipal.add( new actNodeFichier() );
+
+       btnNodeFichier.setIcon(new ImageIcon(create.class.getResource("/resources/nodeFichier.png")));
+       btnNodeFichier.setHideActionText(true);
+       toolBarPrincipal.add(btnNodeFichier);
+       
+       JButton btnSetting = toolBarPrincipal.add( new actSetting());
+       btnSetting.setIcon(new ImageIcon(create.class.getResource("/resources/setting.png")));
+       toolBarPrincipal.add(btnSetting);
+       
+       toolBarPrincipal.addSeparator();
+       
+       JButton btnEvaluerTrue = toolBarPrincipal.add( new actEvalueTrue() );
+
+       btnEvaluerTrue.setIcon(new ImageIcon(create.class.getResource("/resources/evaluertrue.png")));
+       btnEvaluerTrue.setHideActionText(true);
+       toolBarPrincipal.add(btnEvaluerTrue);
+       
+       JButton btnEvaluerFalse = toolBarPrincipal.add(new actEvalueFalse() );
+
+       btnEvaluerFalse.setIcon(new ImageIcon(create.class.getResource("/resources/evaluerfalse.png")));
+       btnEvaluerFalse.setHideActionText(true);
+       toolBarPrincipal.add(btnEvaluerFalse);
+       
+       JButton btnEvaluerTouteLaBrancheEtLesEnfantTrue = toolBarPrincipal.add( new actEvaluerTousEnfantsTrue() );
+
+       btnEvaluerTouteLaBrancheEtLesEnfantTrue.setIcon(new ImageIcon(create.class.getResource("/resources/evaluertouslesenfants.png")));
+       btnEvaluerTouteLaBrancheEtLesEnfantTrue.setHideActionText(true);
+       toolBarPrincipal.add(btnEvaluerTouteLaBrancheEtLesEnfantTrue);
+       
+       JButton btnEvaluerTouteLaBrancheEtLesEnfantFalse = toolBarPrincipal.add( new actEvaluerTousEnfantsFalse() );
+
+       btnEvaluerTouteLaBrancheEtLesEnfantFalse.setIcon(new ImageIcon(create.class.getResource("/resources/evaluertouslesenfantsfaux.png")));
+       btnEvaluerTouteLaBrancheEtLesEnfantTrue.setHideActionText(true);
+       toolBarPrincipal.add(btnEvaluerTouteLaBrancheEtLesEnfantFalse);
+       
+       toolBarPrincipal.addSeparator();
+       
+       
+       JButton btnAttribut = new JButton(new actAttribut());
+       btnAttribut.setText("");
+       btnAttribut.setIcon(new ImageIcon(create.class.getResource("/resources/attribut.png")));
+       toolBarPrincipal.add(btnAttribut);
+       
+       toolBarPrincipal.addSeparator();
+       
+       JButton btnTotalPoint = new JButton(new actTotalPoint());
+
+       btnTotalPoint.setText("");
+       btnTotalPoint.setIcon(new ImageIcon(create.class.getResource("/resources/totalpoint.png")));
+       toolBarPrincipal.add(btnTotalPoint);
+       
+       JButton btnTotalPointNode = toolBarPrincipal.add( new actTotalPointNode() );
+       btnTotalPointNode.setIcon(new ImageIcon(create.class.getResource("/resources/totalpointnode.png")));
+       btnTotalPointNode.setHideActionText(true);
+       toolBarPrincipal.add(btnTotalPointNode);
+       
+       toolBarPrincipal.addSeparator();
+	   
+       JButton btnAbout =  toolBarPrincipal.add( new actAbout() );
+       btnAbout.setIcon(new ImageIcon(create.class.getResource("/resources/apropos.png")));
+       if(commandes.newVersion)  btnAbout.setIcon(new ImageIcon(create.class.getResource("/resources/apropos_new.png")));
+       btnAbout.setHideActionText( true );
+       toolBarPrincipal.add(btnAbout);
+       
+       
+       JButton btnNewButton = toolBarPrincipal.add( new actDocumentation());
+       btnNewButton.setIcon(new ImageIcon(create.class.getResource("/resources/documentation.png")));
+       btnNewButton.setHideActionText(true);
+       toolBarPrincipal.add(btnNewButton);
+       
+       toolBarPrincipal.addSeparator();
+       
+       JButton buttonExit = toolBarPrincipal.add( new actExit() );
+
+       buttonExit.setHideActionText( true );
+
+
+   }
+
+
+
+   
+
+  
+   public void closeWindows() {
+	   if(JOptionPane.showConfirmDialog(null,"Voulez-vous quitter analyseWriter?", "Quitter", JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)==JOptionPane.YES_OPTION) {
+		   isDispose=true;
+		   dispose();
+		}
+   }
+   
+   public void closeDirectlyWindows() {
+	   isDispose=true;
+	   this.dispose();
+   }
+   
+
+   
+   
+   /** 
+    * Construction du Tree avec le nodeAC sujet.
+	*/
+	public static void constructionTree() {
+		
+		
+	    DefaultMutableTreeNode root = null;
+	    
+	    commandes.tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
+	    commandes.tree.setExpandsSelectedPaths(true);
+	    commandes.tree.setInvokesStopCellEditing(true);
+	    
+	    tree.setExpandsSelectedPaths(true);
+	    tree.setInvokesStopCellEditing(true);
+
+	    //Construction si c'est un fichier d'analyse
+	    if(commandes.sujet.getNameNode().equals("classeur")) {
+	    	root = new DefaultMutableTreeNode(commandes.sujet,true);
+	    	root = addNodeMutable(commandes.sujet, root);
+    
+		    commandes.tree = new JTree(root);
+		    
+		    DefaultTreeCellRenderer cellRenderer = (DefaultTreeCellRenderer) commandes.tree.getCellRenderer();
+	
+		    
+		    cellRenderer.setOpenIcon(new ImageIcon(create.class.getResource("/resources/treeOpen.png")));
+		    cellRenderer.setClosedIcon(new ImageIcon(create.class.getResource("/resources/treeClose.png")));
+		    cellRenderer.setLeafIcon(new ImageIcon(create.class.getResource("/resources/treeLeaf.png")));
+	
+		    cellRenderer.setBackgroundNonSelectionColor(new Color(255, 255, 221));
+		    cellRenderer.setBackgroundSelectionColor(new Color(0, 0, 128));
+		    cellRenderer.setBorderSelectionColor(Color.black);
+		    cellRenderer.setTextSelectionColor(Color.white);
+		    cellRenderer.setTextNonSelectionColor(Color.blue);
+		    
+		    
+		    tree.setCellRenderer(cellRenderer);
+		    
+//		    tree.setCellRenderer(new MyTreeCellRenderer());
+		    
+		    tree.setModel(commandes.tree.getModel()) ;
+	    }
+
+	}
+	
+	/**
+	 * Permet la construction du tree.
+	 * @param nod
+	 * @param parent
+	 * @return
+	 */
+	private static DefaultMutableTreeNode addNodeMutable(node nod, DefaultMutableTreeNode parent) {
+		if(nod!=null) {
+			DefaultMutableTreeNode node1 = null;
+			for(int i = 0 ; i < nod.getEnfants().size(); i++) {
+				if(!nod.getEnfants().get(i).getNameNode().equals("settings")) {
+					 node1 = new DefaultMutableTreeNode(nod.getEnfants().get(i));
+					 addNodeMutable(nod.getEnfants().get(i), node1);
+					 parent.add(node1);
+				}
+			}
+		}
+		return parent;
+	}
+	
+	
+	public static JTree getTree() {
+		return tree;
+	}
+	
+	
+	
+
+	public static DefaultMutableTreeNode getSelectNode() {
+		return (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
+	}
+
+	private static void afficherMenuAuClic(MouseEvent e) {
+		if (!e.isPopupTrigger()) return;
+		TreePath chemin = tree.getPathForLocation(e.getX(), e.getY());
+		if (chemin == null) return;
+		tree.setSelectionPath(chemin);
+		afficherNoeudSelectionne();
+		afficherMenuArbre(e.getX(), e.getY());
+	}
+
+	private static void afficherMenuArbre(int x, int y) {
+		DefaultMutableTreeNode selection = getSelectNode();
+		if (tree.isShowing() && selection != null && selection.getUserObject() instanceof node nod) {
+			new CreatePopupMenu(nod).show(tree, x, y);
+		}
+	}
+
+	private static void afficherNoeudSelectionne() {
+		DefaultMutableTreeNode selection = getSelectNode();
+		if (selection != null && selection.getUserObject() instanceof node nod) {
+			textNodeSelect.setEditable(true);
+			textNodeSelect.refreshAffichage(nod);
+			textNodeSelect.setEditable(false);
+		}
+	}
+
+	private static void modifierCommentaire(node commentaire) {
+		JTextArea champ = new JTextArea(commentaire.lireTexteCommentaire(), 8, 42);
+		champ.setLineWrap(true);
+		champ.setWrapStyleWord(true);
+		String[] boutons = {"Valider", "Supprimer le texte", "Annuler"};
+		int choix = JOptionPane.showOptionDialog(tree, new JScrollPane(champ), "Commentaire",
+			JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, boutons, boutons[0]);
+		if (choix != 0 && choix != 1) return;
+
+		commentaire.enregistrerTexteCommentaire(choix == 0 ? champ.getText() : "");
+		afficherNoeudSelectionne();
+	}
+
+	public static afficheText getTextNodeSelect() {
+		return textNodeSelect;
+	}
+
+	
+	
+	public static JToggleButton getTglbtnTousLesNodes() {
+		return tglbtnTousLesNodes;
+	}
+	
+	 public static JButton getButtonEvaluate() {
+		return buttonEvaluate;
+	}
+
+	public static void expandAll() {
+		Enumeration<?> topLevelNodes = ((TreeNode) tree.getModel().getRoot()).children();
+		while(topLevelNodes.hasMoreElements()) {
+			DefaultMutableTreeNode N = (DefaultMutableTreeNode) topLevelNodes.nextElement();
+			tree.expandPath(new TreePath(N.getPath()));
+			expandNode( N);
+		}
+	}
+	
+	public static void collapseAll() {
+		Enumeration<?> topLevelNodes = ((TreeNode) tree.getModel().getRoot()).children();
+		while(topLevelNodes.hasMoreElements()) {
+			DefaultMutableTreeNode N = (DefaultMutableTreeNode) topLevelNodes.nextElement();
+			tree.collapsePath(new TreePath(N.getPath()));
+			collapseNode(N);
+		}
+	}
+	
+	public static void expandNode(DefaultMutableTreeNode N) {
+		Enumeration<?> topLevelNodes = ((TreeNode) N).children();
+		while(topLevelNodes.hasMoreElements()) {
+			DefaultMutableTreeNode N1 = (DefaultMutableTreeNode) topLevelNodes.nextElement();
+			tree.expandPath(new TreePath(N1.getPath()));
+			expandNode(N1);
+		}
+	}
+	
+	public static void collapseNode(DefaultMutableTreeNode N) {
+		Enumeration<?> topLevelNodes = ((TreeNode) N).children();
+		while(topLevelNodes.hasMoreElements()) {
+			DefaultMutableTreeNode N1 = (DefaultMutableTreeNode) topLevelNodes.nextElement();
+			tree.collapsePath(new TreePath(N1.getPath()));
+			collapseNode( N1 );
+		}
+		tree.collapsePath(new TreePath(N.getPath()));
+	}
+	
+	
+	public static void positionScrollDebut() {
+		// Positionne le curseur au début du texte pour que le JScrollPane affiche le haut
+        SwingUtilities.invokeLater(() -> {
+        	textNodeSelect.setCaretPosition(0);
+            verticalScrollBar.setValue(verticalScrollBar.getMinimum());
+        });
+	}
+	
+	
+	/**
+	 * Lecture du fichier déjà chargé.</br>
+	 */
+	private static void lectureFichierDejaCharger() {
+		if(commandes.fichierAnalyseValide) {
+			tree.setVisible(true);
+       		fenetres.create.constructionTree();
+      		fenetres.create.getTextNodeSelect().afficheChargementFichierAnalyse();
+      		fenetres.create.getButtonEvaluate().setEnabled(true);
+      		fenetres.create.getTextNodeSelect().afficheChargementFichierAnalyse();      		
+		}else {
+       		fenetres.create.getTextNodeSelect().setContentType("text/plain");
+       	}
+	}
+	
+	
+	/**
+	 * Rafraichi le label info contenant le nm du fichier d'analyse.
+	 */
+	private static void refreshLabelInfo() {
+	    //Mise à jour du label info
+        if(commandes.sujet.getAttributs().get("analysis_filename")!=null) {
+        	lblInfo.setText(commandes.sujet.getAttributs().get("analysis_filename"));
+        }else {
+        	 lblInfo.setText("fichier d'analyse");
+        }
+	}
+	
+
+	
+}
+
+
