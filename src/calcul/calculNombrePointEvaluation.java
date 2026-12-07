@@ -2,7 +2,6 @@ package calcul;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -164,19 +163,20 @@ public class calculNombrePointEvaluation {
 				}
 			}
 			
-			Set<String> key = nod.getAttributs().keySet();
-			for (String k : key) {
-				if(nod.getAttributs().get(k).contains("‽")||nod.getAttributs().get(k).contains("‼")) {
-					Pattern pt = Pattern.compile("[0-9]{1,}$");
-				      Matcher match= pt.matcher(nod.getAttributs().get(k));
-				        if(match.find()) {
-				        	String s= match.group();
-				        	try {
-								point = point + Integer.valueOf(s);
-							} catch (Exception e) {
-								JOptionPane.showInternalMessageDialog(null, "Erreur dans la valeur de l'attribut "+ k);
-							}
-				        } 
+			for (var attribut : nod.getAttributs().entrySet()) {
+				String valeur = attribut.getValue();
+				if (valeur == null) continue;
+				if (valeur.contains("‽")) {
+					point += outils.lireBareme(valeur);
+				} else if (valeur.contains("‼")) {
+					Matcher match = Pattern.compile("[0-9]{1,}$").matcher(valeur);
+					if (match.find()) {
+						try {
+							point += Integer.parseInt(match.group());
+						} catch (NumberFormatException e) {
+							JOptionPane.showInternalMessageDialog(null, "Erreur dans la valeur de l'attribut " + attribut.getKey());
+						}
+					}
 				}
 			}
 			

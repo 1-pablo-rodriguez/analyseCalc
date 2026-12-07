@@ -2,12 +2,17 @@ package fenetres;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,7 +27,9 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.ToolTipManager;
 import javax.swing.border.EmptyBorder;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -34,6 +41,7 @@ import list.listeAttributCalcValeurPasModifiable;
 import list.listeAttributWriterPasEvaluableAvecCodeEvaluateur;
 import list.listeAttributsAnalyseCalc;
 import net.miginfocom.swing.MigLayout;
+import outils.BaremeAttribut;
 import xml.node;
 
 
@@ -43,6 +51,8 @@ public class attributs extends JFrame {
 	 * 
 	 */
 	private static final long serialVersionUID = 1L;
+	private static final int DUREE_INFOBULLE_BOUTON = 30_000;
+	private static final SurvolBouton SURVOL_BOUTON = new SurvolBouton();
 	private JPanel contentPane;
 	private final node nod;
 	private final afficheText J;
@@ -50,7 +60,46 @@ public class attributs extends JFrame {
 	private final Map<String, LigneAttribut> lignes = new LinkedHashMap<>();
 	private final Set<String> attributsSupprimes = new HashSet<>();
 
-	private record LigneAttribut(JTextField valeur, JCheckBox evaluer, JTextField points, boolean nouvelAttribut) {}
+	private record LigneAttribut(JTextField valeur, JCheckBox evaluer, JTextField points, JTextField repere,
+			boolean nouvelAttribut) {}
+
+	private static final class SurvolBouton extends MouseAdapter {
+		private JButton boutonSurvole;
+		private int dureePrecedente;
+
+		@Override
+		public void mouseEntered(MouseEvent evenement) {
+			if (boutonSurvole == null) {
+				ToolTipManager gestionnaire = ToolTipManager.sharedInstance();
+				dureePrecedente = gestionnaire.getDismissDelay();
+				gestionnaire.setDismissDelay(Math.max(dureePrecedente, DUREE_INFOBULLE_BOUTON));
+			}
+			boutonSurvole = (JButton) evenement.getSource();
+		}
+
+		@Override
+		public void mouseExited(MouseEvent evenement) {
+			restaurerDuree((JButton) evenement.getSource());
+		}
+
+		private void restaurerDuree(JButton bouton) {
+			if (boutonSurvole == bouton) {
+				ToolTipManager.sharedInstance().setDismissDelay(dureePrecedente);
+				boutonSurvole = null;
+			}
+		}
+	}
+
+	private static void definirInfobulleBouton(JButton bouton, String texte) {
+		bouton.addMouseListener(SURVOL_BOUTON);
+		// Un bouton supprimé ou masqué peut ne pas recevoir mouseExited.
+		bouton.addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !bouton.isShowing()) {
+				SURVOL_BOUTON.restaurerDuree(bouton);
+			}
+		});
+		bouton.setToolTipText(texte);
+	}
 	
 	/**
 	 * Create the frame.
@@ -60,7 +109,7 @@ public class attributs extends JFrame {
 		this.J=J;
 		
 		setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-		setBounds(100, 100, 806, 669);
+		setBounds(100, 100, 980, 669);
 		int screenWidth = (int) java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().getWidth();
 		int screenHeight = (int) java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().getHeight();
 		setLocation(( (screenWidth) - getWidth()) / 2, (screenHeight - getHeight()) / 2);
@@ -100,67 +149,80 @@ public class attributs extends JFrame {
 		btnValide.setForeground(Color.RED);
 		panelBas.add(btnValide);
 		
-		JPanel panelDroite = new JPanel();
+		JPanel panelDroite = new JPanel(new BorderLayout());
+		panelDroite.setBorder(new EmptyBorder(0, 6, 0, 0));
 		contentPane.add(panelDroite, BorderLayout.EAST);
+		JPanel panelCodes = new JPanel(new GridLayout(0, 1, 0, 4));
+		panelDroite.add(panelCodes, BorderLayout.NORTH);
+
 		JButton btnIntervalle = new JButton("Intervalle");
-		btnIntervalle.setToolTipText("Intervalle entre deux valeurs numériques.");
+		definirInfobulleBouton(btnIntervalle, "Intervalle entre deux valeurs numériques.");
 		btnIntervalle.setIcon(new ImageIcon(attributs.class.getResource("/resources/intervallemini.png")));
 		btnIntervalle.addActionListener(e -> insererCode("→", false));
-		panelDroite.setLayout(new GridLayout(12, 1, 0, 0));
-	
-		panelDroite.add(btnIntervalle);
+		panelCodes.add(btnIntervalle);
 		
 		JButton btnTextClean = new JButton("¢ Contient");
-		btnTextClean.setToolTipText("<html>Texte nettoyé de tous les caractères spéciaux, chiffres et ignore la CASE.<br>Les textes doivent être séparés par ¢.<br>S'il n'y a qu'un seul texte alors placer le ¢ à la fin du texte.</html>");
+		definirInfobulleBouton(btnTextClean, "<html>Texte nettoyé de tous les caractères spéciaux, chiffres et ignore la CASE.<br>Les textes doivent être séparés par ¢.<br>S'il n'y a qu'un seul texte alors placer le ¢ à la fin du texte.</html>");
 		btnTextClean.addActionListener(e -> insererCode("¢", true));
 		btnTextClean.setIcon(new ImageIcon(attributs.class.getResource("/resources/textcleanmini.png")));
-		panelDroite.add(btnTextClean);
+		panelCodes.add(btnTextClean);
 		
-		JButton btnOuStrict = new JButton("¦ OU CONTIENT");
-		btnOuStrict.setToolTipText("<html>Fonction OU CONTIENT. "
-				+ "Les textes doivent être séparés ¦.<br>"
-				+ "S'il n'y a qu'un seul texte alors placer le ¦ à la fin du texte."
-				+ "Peut ête combiné avec la fonction ET CONTIENT ×</html>");
+		JButton btnOuStrict = new JButton("¦ OU contient");
+		definirInfobulleBouton(btnOuStrict, "<html>Recherche l’un des fragments séparés par ¦, avec la casse, les espaces et les sauts de ligne exacts.<br>"
+				+ "Pour un seul texte, placez ¦ à la fin. Compatible avec ×.</html>");
 		btnOuStrict.addActionListener(e -> insererCode("¦", false));
 		btnOuStrict.setIcon(new ImageIcon(attributs.class.getResource("/resources/oustrictmini.png")));
-		panelDroite.add(btnOuStrict);
+		panelCodes.add(btnOuStrict);
+
+		JButton btnOuContientSansEspaces = new JButton("‡ Sans espaces ni $");
+		definirInfobulleBouton(btnOuContientSansEspaces, "<html>Recherche l’un des textes séparés par ‡ en ignorant les espaces, les signes $ et la casse.<br>Pour un seul texte, placez ‡ à la fin. Compatible avec ×.</html>");
+		btnOuContientSansEspaces.setIcon(new ImageIcon(attributs.class.getResource("/resources/ousansdollarsmini.png")));
+		btnOuContientSansEspaces.addActionListener(e -> insererCode("‡", false));
+		panelCodes.add(btnOuContientSansEspaces);
 		
-		JButton btnOuStrictSEps = new JButton("OU Strict s.esp");
+		JButton btnOuStrictSEps = new JButton("≡ OU contient");
 		btnOuStrictSEps.addActionListener(e -> insererCode("≡", false));
 		btnOuStrictSEps.setIcon(new ImageIcon(attributs.class.getResource("/resources/oustrictsepsmini.png")));
-		btnOuStrictSEps.setToolTipText("<html>Fonction OU texte exact sans les espaces, ignore la case.<br>Cette fonction ne peut pas être combinée avec les autres fonctions OU.</html>");
-		panelDroite.add(btnOuStrictSEps);
+		definirInfobulleBouton(btnOuStrictSEps, "<html>Recherche l’un des fragments séparés par ≡ en ignorant les espaces et la casse.<br>"
+				+ "Pour un seul fragment, placez ≡ à la fin.</html>");
+		panelCodes.add(btnOuStrictSEps);
 		
 		JButton btnOUEnviron = new JButton("OU Environ");
 		btnOUEnviron.addActionListener(e -> insererCode("↑", false));
 		btnOUEnviron.setIcon(new ImageIcon(attributs.class.getResource("/resources/ouenvironmini.png")));
-		btnOUEnviron.setToolTipText("<html>Fonction OU, texte nettoyé des caractères spéciaux, chiffres, ignore la CASE MAIS SANS SIMILITUDE de texte. <br>Cette fonction ne peut pas être combinée avec les autres fonctions OU.</html>");
-		panelDroite.add(btnOUEnviron);
+		definirInfobulleBouton(btnOUEnviron, "<html>Fonction OU, texte nettoyé des caractères spéciaux, chiffres, ignore la CASE MAIS SANS SIMILITUDE de texte. <br>Cette fonction ne peut pas être combinée avec les autres fonctions OU.</html>");
+		panelCodes.add(btnOUEnviron);
 		
 		JButton btnOUEnvironSimilitude = new JButton("OU Env. Sim.");
 		btnOUEnvironSimilitude.addActionListener(e -> insererCode("↕", false));
-		btnOUEnvironSimilitude.setToolTipText("<html>Fonction OU texte nettoyé des caractères spéciaux, chiffres et similitude de texte. <br>Cette fonction ne peut pas être combinée avec les autres fonctions OU.<br>La tolérance de texte (79% de similitude avec le texte de la consigne) paramètre dans les setting.</html>");
+		definirInfobulleBouton(btnOUEnvironSimilitude, "<html>Fonction OU texte nettoyé des caractères spéciaux, chiffres et similitude de texte. <br>Cette fonction ne peut pas être combinée avec les autres fonctions OU.<br>La tolérance de texte (79% de similitude avec le texte de la consigne) paramètre dans les setting.</html>");
 		btnOUEnvironSimilitude.setIcon(new ImageIcon(attributs.class.getResource("/resources/ouenvironsimilitudemini.png")));
-		panelDroite.add(btnOUEnvironSimilitude);
+		panelCodes.add(btnOUEnvironSimilitude);
 		
-		JButton btnET = new JButton("ET CONTIENT");
+		JButton btnET = new JButton("ET contient");
 		btnET.addActionListener(e -> insererCode("×", false));
-		btnET.setToolTipText("<HTML>ET CONTIENT.<br>Peut être combiné avec la fonction OU CONTIENT ¦</HTML>");
+		definirInfobulleBouton(btnET, "<HTML>ET CONTIENT.<br>Peut être combiné avec la fonction OU CONTIENT ¦</HTML>");
 		btnET.setIcon(new ImageIcon(attributs.class.getResource("/resources/etmini.png")));
-		panelDroite.add(btnET);
+		panelCodes.add(btnET);
 		
-		JButton btnTouText = new JButton("Tout text");
+		JButton btnTouText = new JButton("Tout texte");
 		btnTouText.addActionListener(e -> insererCode("†", true));
 		btnTouText.setIcon(new ImageIcon(attributs.class.getResource("/resources/toutextmini.png")));
-		btnTouText.setToolTipText("<html>N'importe quel texte mais pas null, ou pas la valeur none ou pas vide.<br>Toutes les autres fonctions sont ignorées.</html>");
-		panelDroite.add(btnTouText);
+		definirInfobulleBouton(btnTouText, "<html>N'importe quel texte mais pas null, ou pas la valeur none ou pas vide.<br>Toutes les autres fonctions sont ignorées.</html>");
+		panelCodes.add(btnTouText);
+
+		for (Component composant : panelCodes.getComponents()) {
+			JButton bouton = (JButton) composant;
+			bouton.setMargin(new Insets(3, 6, 3, 6));
+			bouton.setHorizontalAlignment(SwingConstants.LEADING);
+		}
 		
 		JScrollPane scrollPaneCentre = new JScrollPane();
 		contentPane.add(scrollPaneCentre, BorderLayout.CENTER);
 		
 		JPanel panelCentre = new JPanel();
 		scrollPaneCentre.setViewportView(panelCentre);
-		panelCentre.setLayout(new MigLayout("wrap 5", "[80px:n,grow][80px:n,grow 80][200px:n,grow 80][80px:n][]"));
+		panelCentre.setLayout(new MigLayout("wrap 6", "[pref!]4px[80px:n][200px:n,grow][80px:n][][110px]"));
 		
 		JLabel lblNewLabel = new JLabel("Supprimer");
 		lblNewLabel.setFont(new Font("Tahoma", Font.BOLD, 14));
@@ -181,6 +243,9 @@ public class attributs extends JFrame {
 		JLabel lblNewLabel_4 = new JLabel("Point(s)");
 		lblNewLabel_4.setFont(new Font("Tahoma", Font.BOLD, 14));
 		panelCentre.add(lblNewLabel_4, "grow");
+		JLabel labelRepere = new JLabel("Repère");
+		labelRepere.setFont(new Font("Tahoma", Font.BOLD, 14));
+		panelCentre.add(labelRepere, "grow");
 		
 		
 
@@ -243,14 +308,16 @@ public class attributs extends JFrame {
 	}
 
 	private LigneAttribut ajouterLigne(JPanel panneau, String nom, String valeurAvecPoints, boolean nouvelAttribut) {
-		int separateur = valeurAvecPoints == null ? -1 : valeurAvecPoints.lastIndexOf('‽');
-		String valeurInitiale = separateur < 0 ? valeurAvecPoints : valeurAvecPoints.substring(0, separateur);
-		JTextField valeur = new JTextField(valeurInitiale, 10);
-		JTextField points = new JTextField(separateur < 0 ? "0" : valeurAvecPoints.substring(separateur + 1), 3);
+		BaremeAttribut bareme = BaremeAttribut.lire(valeurAvecPoints);
+		JTextField valeur = new JTextField(bareme.valeur(), 10);
+		JTextField points = new JTextField(bareme.points() == null ? "0" : bareme.points(), 3);
+		JTextField repere = new JTextField(bareme.repere(), 10);
+		repere.setToolTipText("Repère statistique facultatif, par exemple formuleMoyenne.");
 		JCheckBox evaluer = new JCheckBox();
-		evaluer.setSelected(separateur >= 0);
+		evaluer.setSelected(bareme.points() != null);
 		evaluer.addActionListener(e -> {
 			if (evaluer.isSelected()) points.setText("1");
+			repere.setEnabled(evaluer.isSelected());
 		});
 
 		if (!nouvelAttribut) {
@@ -259,6 +326,7 @@ public class attributs extends JFrame {
 			evaluer.setEnabled(notationAutorisee);
 			points.setEnabled(notationAutorisee);
 		}
+		repere.setEnabled(evaluer.isEnabled() && evaluer.isSelected());
 
 		valeur.setFont(new Font("Tahoma", Font.BOLD, 14));
 		valeur.addFocusListener(new FocusAdapter() {
@@ -273,14 +341,15 @@ public class attributs extends JFrame {
 		etiquette.setFont(new Font("Tahoma", Font.BOLD, 16));
 		etiquette.setLabelFor(valeur);
 		JButton supprimer = new JButton("S");
-		supprimer.setToolTipText("Supprimer l’attribut " + nom);
-		LigneAttribut ligne = new LigneAttribut(valeur, evaluer, points, nouvelAttribut);
+		definirInfobulleBouton(supprimer, "Supprimer l’attribut " + nom);
+		LigneAttribut ligne = new LigneAttribut(valeur, evaluer, points, repere, nouvelAttribut);
 		lignes.put(nom, ligne);
-		panneau.add(supprimer);
+		panneau.add(supprimer, "alignx center");
 		panneau.add(etiquette);
 		panneau.add(valeur, "grow");
 		panneau.add(evaluer);
 		panneau.add(points, "alignx left,growy");
+		panneau.add(repere, "growx");
 		supprimer.addActionListener(e -> {
 			lignes.remove(nom);
 			if (!nouvelAttribut) attributsSupprimes.add(nom);
@@ -289,6 +358,7 @@ public class attributs extends JFrame {
 			panneau.remove(valeur);
 			panneau.remove(evaluer);
 			panneau.remove(points);
+			panneau.remove(repere);
 			if (valeurSelectionnee == valeur) {
 				valeurSelectionnee = lignes.values().stream().map(LigneAttribut::valeur)
 					.filter(JTextField::isEnabled).findFirst().orElse(null);
@@ -317,16 +387,26 @@ public class attributs extends JFrame {
 				JOptionPane.showMessageDialog(this, "L’attribut « " + nom + " » existe déjà.");
 				return;
 			}
-			String valeur = ligne.valeur().getText();
-			int separateur = valeur.lastIndexOf('‽');
-			if (separateur >= 0) valeur = valeur.substring(0, separateur);
+			String valeur = BaremeAttribut.lire(ligne.valeur().getText()).valeur();
 			if (ligne.evaluer().isSelected()) {
+				int points;
 				try {
-					valeur += "‽" + Integer.parseInt(ligne.points().getText().strip());
+					points = Integer.parseInt(ligne.points().getText().strip());
 				} catch (NumberFormatException e) {
 					JOptionPane.showMessageDialog(this, "Les points de l’attribut « " + nom + " » doivent être un nombre entier.");
 					ligne.points().requestFocusInWindow();
 					return;
+				}
+				String repere = ligne.repere().getText().strip();
+				valeur += "‽" + points;
+				if (!repere.isEmpty()) {
+					valeur += BaremeAttribut.SEPARATEUR_REPERE + repere;
+					if (BaremeAttribut.lire(valeur).repereMalForme()) {
+						JOptionPane.showMessageDialog(this, "Repère invalide pour « " + nom
+								+ " ». Utilisez un nom sans espace, par exemple formuleMoyenne, et un barème de 1 à 10 000 points.");
+						ligne.repere().requestFocusInWindow();
+						return;
+					}
 				}
 			}
 			valeurs.put(nom, valeur);

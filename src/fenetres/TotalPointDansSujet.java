@@ -2,6 +2,7 @@ package fenetres;
 
 import java.util.Map.Entry;
 
+import outils.outils;
 import xml.node;
 
 public class TotalPointDansSujet {
@@ -24,11 +25,7 @@ public class TotalPointDansSujet {
 				calculNbrPointTotalSujet(enfant);
 			}
 			for(Entry<String, String> attribut  : enfant.getAttributs().entrySet()) {
-				// Recupération des points et suppression de texte ‽point.
-				if (attribut.getValue() != null && attribut.getValue().contains("‽")) {
-				   String Valeur = attribut.getValue().substring(attribut.getValue().indexOf("‽")+1, attribut.getValue().length());
-				   nbrTotalpointDansSujet = Integer.valueOf(Valeur) + nbrTotalpointDansSujet;
-				}
+				nbrTotalpointDansSujet += outils.lireBareme(attribut.getValue());
 			}
 		}
 	}

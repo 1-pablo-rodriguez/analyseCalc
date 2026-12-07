@@ -2,7 +2,7 @@ package outils;
 
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -13,6 +13,7 @@ import xml.node;
 
 public class outils {
 	public static final String BORDURE_ABSENTE = "0pt none #000000";
+	private static final Pattern ESPACES_CONTIENT = Pattern.compile("(?U)\\s+|&#(?:x([0-9a-f]+)|([0-9]+));");
 	private static final Set<String> ATTRIBUTS_BORDURE = Set.of(
 			"Bordures", "BordureHaute", "BordureDroite", "BordureGauche", "BordureBasse");
 	private static final Pattern EPAISSEUR_BORDURE = Pattern.compile(
@@ -34,9 +35,10 @@ public class outils {
 		resultatNotationParComparaison resultat = new resultatNotationParComparaison(false, false, nomNode, key, ValeurSujet, ValeurEtudiant, 0, 0);
 		
 		// Recupération des points et suppression de texte ‽point.
-		if (ValeurSujet != null && ValeurSujet.contains("‽")) {
-		    TraitePoint(ValeurSujet, resultat);
-		    ValeurSujet = ValeurSujet.substring(0, ValeurSujet.indexOf("‽"));
+		BaremeAttribut bareme = BaremeAttribut.lire(ValeurSujet);
+		if (bareme.points() != null) {
+			appliquerBareme(bareme, resultat);
+			ValeurSujet = bareme.valeur();
 		}
 		
 		// Retourne le resultat si optionnel (point = 0 par défaut).
@@ -77,11 +79,11 @@ public class outils {
 //			return	containsExactET(ValeurSujet, ValeurEtudiant,resultat);
 //		}
 		
-		if (ValeurSujet.contains("¦") || ValeurSujet.contains("×")) {
+		if (ValeurSujet.contains("¦") || ValeurSujet.contains("‡") || ValeurSujet.contains("×")) {
 		    return containsExactOU_ET(ValeurSujet, ValeurEtudiant, resultat);
 		}
 		
-		// Contient exactement les valeurs identiques.
+		// Contient un des fragments après normalisation des espaces et de la casse.
 		if(ValeurSujet.contains("≡")) {
 			return	containsExactSansEspaceSansCase(ValeurSujet, ValeurEtudiant,resultat);
 		}
@@ -239,93 +241,66 @@ public class outils {
 		        throw new IllegalArgumentException("Les deux valeurs ne doivent pas être nulles.");
 		    }
 
-		    //Transforme en minuscule et Suppression des espaces et des retours à la ligne
-		    ValeurSujet = ValeurSujet.toLowerCase();
-		    ValeurSujet = ValeurSujet.replaceAll(" ", "").replaceAll("&#x0a;", "");
-		    
-		    //Transforme en minuscule et Suppression des espaces et des retours à la ligne  
-		    ValeurEtudiant = ValeurEtudiant.toLowerCase();
-		    ValeurEtudiant = ValeurEtudiant.replaceAll(" ", "").replaceAll("&#x0a;", "");
-		    
-		    // Normalisation légère (si tu veux être tolérant)
-		    // Exemple: tu peux remplacer des espaces multiples, etc.
-		    // ValeurEtudiant = ValeurEtudiant.trim();
-
-		    // 1) Split sur OU (¦) => liste d'options
-		    String[] optionsRaw = ValeurSujet.split(Pattern.quote("¦"), -1);
-
-		    // Si le sujet est vide / ne contient rien de testable
-		    if (optionsRaw.length == 0) {
-		        resultat.setOptionnel(true);
-		        resultat.setCorrect(false);
-		        resultat.setPoint(0);
-		        return resultat.getResultat();
+		    boolean contientLitteral = ValeurSujet.contains("¦");
+		    boolean contientSansDollars = ValeurSujet.contains("‡");
+		    if (!contientLitteral && !contientSansDollars) {
+		        ValeurSujet = ValeurSujet.toLowerCase().replace(" ", "").replace("&#x0a;", "");
+		        ValeurEtudiant = ValeurEtudiant.toLowerCase().replace(" ", "").replace("&#x0a;", "");
 		    }
 
-		    // On considère qu'il y a une attente réelle si au moins un token non-vide existe
-		    boolean hasAnyExpectation = false;
-
-		    // Pour aider au debug (facultatif), tu peux collecter les raisons d'échec
-		    // List<String> debugMissing = new ArrayList<>();
-
-		    for (String option : optionsRaw) {
-		        if (option == null) continue;
-
-		        option = option.trim();
-		        if (option.isEmpty()) continue;
-
-		        // 2) Dans une option : split sur ET (×)
-		        String[] mustContainRaw = option.split(Pattern.quote("×"), -1);
-
-		        // Nettoyage + filtre tokens vides
-		        List<String> mustContain = new ArrayList<>();
-		        for (String token : mustContainRaw) {
-		            if (token == null) continue;
-		            token = token.trim();
-		            if (!token.isEmpty()) {
-		                mustContain.add(token);
-		                hasAnyExpectation = true;
+		    String valeurSansDollars = contientSansDollars ? normaliserContientSansDollars(ValeurEtudiant) : "";
+		    boolean critereTestable = false;
+		    for (String groupe : ValeurSujet.split("¦", -1)) {
+		        // ‡ normalise uniquement les options du groupe où il apparaît.
+		        boolean groupeNormalise = groupe.contains("‡");
+		        String valeurComparee = groupeNormalise ? valeurSansDollars : ValeurEtudiant;
+		        String texteAttendu = groupeNormalise ? normaliserContientSansDollars(groupe) : groupe;
+		        for (String option : texteAttendu.split("‡", -1)) {
+		            boolean optionTestable = false;
+		            boolean tousPresents = true;
+		            for (String fragment : option.split("×", -1)) {
+		                if (groupeNormalise || !contientLitteral) fragment = fragment.trim();
+		                if (fragment.isEmpty()) continue;
+		                optionTestable = true;
+		                if (!valeurComparee.contains(fragment)) {
+		                    tousPresents = false;
+		                    break;
+		                }
+		            }
+		            critereTestable |= optionTestable;
+		            if (optionTestable && tousPresents) {
+		                resultat.setOptionnel(false);
+		                resultat.setCorrect(true);
+		                resultat.setPoint(resultat.getTotal());
+		                return resultat.getResultat();
 		            }
 		        }
-
-		        // Option vide => on ignore
-		        if (mustContain.isEmpty()) continue;
-
-		        // 3) Vérifier ET : tous les tokens doivent être présents
-		        boolean allPresent = true;
-		        for (String pattern : mustContain) {
-		            if (!ValeurEtudiant.contains(pattern)) {
-		                allPresent = false;
-		                // debugMissing.add("Manque: " + pattern + " (dans option: " + option + ")");
-		                break;
-		            }
-		        }
-
-		        // 4) Si une option passe => succès global (logique OU)
-		        if (allPresent) {
-		            resultat.setOptionnel(false);
-		            resultat.setCorrect(true);
-		            resultat.setPoint(resultat.getTotal());
-		            return resultat.getResultat();
-		        }
 		    }
 
-		    // Si on arrive ici, aucune option ne match
-		    if (!hasAnyExpectation) {
-		        // Sujet ne contenait rien de testable -> à toi de décider la politique
-		        resultat.setOptionnel(true);
-		        resultat.setCorrect(false);
-		        resultat.setPoint(0);
-		        return resultat.getResultat();
-		    }
-
-		    resultat.setOptionnel(false);
+		    resultat.setOptionnel(!critereTestable);
 		    resultat.setCorrect(false);
 		    resultat.setPoint(0);
 		    return resultat.getResultat();
 		}
 	   
 	   
+	private static String normaliserContientSansDollars(String valeur) {
+		String normalisee = ESPACES_CONTIENT.matcher(valeur.toLowerCase(Locale.ROOT)).replaceAll(fragment -> {
+			String hexadecimal = fragment.group(1);
+			String decimal = fragment.group(2);
+			if (hexadecimal == null && decimal == null) return "";
+			try {
+				int caractere = hexadecimal != null ? Integer.parseInt(hexadecimal, 16) : Integer.parseInt(decimal);
+				if (caractere == '$' || Character.isWhitespace(caractere)
+						|| Character.isSpaceChar(caractere) || caractere == 0x85) return "";
+			} catch (NumberFormatException e) {
+				// Conserve les références numériques hors plage.
+			}
+			return fragment.group();
+		});
+		return normalisee.replace("$", "");
+	}
+
 	   public node containsExactSansEspaceSansCase(String ValeurSujet, String ValeurEtudiant, resultatNotationParComparaison resultat) {
 		    // Vérification si les deux valeurs ne sont pas nulles
 		    if (ValeurSujet == null || ValeurEtudiant == null) {
@@ -337,13 +312,9 @@ public class outils {
 
 		    String valeurEtudiantNorm = normaliser(ValeurEtudiant);
 
-		    // Utilisation de split() avec le caractère ≡
-		    String[] parties = ValeurSujet.split("≡");
-
-		    for (int i = 0; i < parties.length; i++) {
-		        String pattern = normaliser(parties[i]);
-
-		        if (valeurEtudiantNorm.equals(pattern)) {
+		    for (String partie : ValeurSujet.split("≡")) {
+		        String pattern = normaliser(partie);
+		        if (!pattern.isEmpty() && valeurEtudiantNorm.contains(pattern)) {
 		            resultat.setOptionnel(false);
 		            resultat.setCorrect(true);
 		            resultat.setPoint(resultat.getTotal());
@@ -373,25 +344,21 @@ public class outils {
 	 * Charge le barème du critère dans le résultat de comparaison.
 	 */
 	public resultatNotationParComparaison TraitePoint(String valeurSujet, resultatNotationParComparaison resultat) {
-	    int point = lireBareme(valeurSujet);
-	    resultat.setTotal(point);
-	    resultat.setOptionnel(point == 0);
-	    return resultat;
+		appliquerBareme(BaremeAttribut.lire(valeurSujet), resultat);
+		return resultat;
+	}
+
+	private static void appliquerBareme(BaremeAttribut bareme, resultatNotationParComparaison resultat) {
+		int points = bareme.pointsEvaluables();
+		resultat.setTotal(points);
+		resultat.setOptionnel(points == 0);
+		if (points > 0 && bareme.repere() != null) {
+			resultat.getResultat().addAttribut(BaremeAttribut.ATTRIBUT_RESULTAT, bareme.repere());
+		}
 	}
 
 	public static int lireBareme(String valeurSujet) {
-	    int separateur = valeurSujet == null ? -1 : valeurSujet.indexOf('‽');
-	    if (separateur < 0) return 0;
-
-	    String bareme = valeurSujet.substring(separateur + 1).trim();
-	    if (bareme.isEmpty()) return 0;
-	    try {
-	        int points = Integer.parseInt(bareme);
-	        return points > 0 && points <= 10000 ? points : 0;
-	    } catch (NumberFormatException e) {
-	        System.err.println("Erreur de conversion de la note : " + e.getMessage());
-	        return 0;
-	    }
+		return BaremeAttribut.lire(valeurSujet).pointsEvaluables();
 	}
 
 	
@@ -442,60 +409,39 @@ public class outils {
             return resultat.getResultat();
         }
 
-        try {
-            // 1️ **Nettoyage des parties numériques**
-            Pattern nonDigitPattern = Pattern.compile("[^0-9,\\.]");
-            
-
-            // Sépare les bornes de l'intervalle
-            String[] boundaries = Sujet.split("→");
-            if (boundaries.length != 2) {
-            	String key = resultat.getDescription();
-            	resultat.setDescription(key + " - Erreur : Intervalle incorrect");
-                resultat.setCorrect(false);
-                resultat.setOptionnel(true);
-                resultat.setPoint(0);
-                resultat.setTotal(0);
-                return resultat.getResultat();
-            }
-
-            // Nettoyer les bornes et la valeur A
-            String cleanedLowerBound = nonDigitPattern.matcher(boundaries[0]).replaceAll("");
-            String cleanedUpperBound = nonDigitPattern.matcher(boundaries[1]).replaceAll("");
-            String cleanedA = nonDigitPattern.matcher(A).replaceAll("");
-            cleanedLowerBound = cleanedLowerBound.replace(',', '.');
-            cleanedUpperBound = cleanedUpperBound.replace(',', '.');
-            cleanedA = cleanedA.replace(',', '.');
-            
-            // 2️ **Conversion en double**
-            double lowerBound = Double.parseDouble(cleanedLowerBound);
-            double upperBound = Double.parseDouble(cleanedUpperBound);
-            double valueA = Double.parseDouble(cleanedA);
-
-            // 3️ **Vérification de l'intervalle**
-            if (valueA >= lowerBound && valueA <= upperBound) {
-            	resultat.setCorrect(true);
-                resultat.setPoint(resultat.getTotal());
-                return resultat.getResultat();
-            }
-        } catch (NumberFormatException e) {
-        	String key = resultat.getDescription();
-            resultat.setDescription(key + "Erreur : Format de nombre incorrect");
-            resultat.setCorrect(false);
+        String key = resultat.getDescription();
+        String[] boundaries = Sujet.split("→");
+        if (boundaries.length != 2) {
+            resultat.setDescription(key + " - Erreur : Intervalle incorrect");
             resultat.setOptionnel(true);
-            resultat.setPoint(0);
-//            resultat.setTotal(0);
+            resultat.setTotal(0);
             return resultat.getResultat();
-        } catch (Exception e) {
-            
         }
 
-        String key = resultat.getDescription();
-        resultat.setDescription(key + "Erreur : Hors de l'intervalle");
-        resultat.setCorrect(false);
-        resultat.setOptionnel(true);
-        resultat.setPoint(0);
-//        resultat.setTotal(0);
+        Pattern nonDigitPattern = Pattern.compile("[^0-9,.]");
+        double lowerBound;
+        double upperBound;
+        try {
+            lowerBound = Double.parseDouble(nonDigitPattern.matcher(boundaries[0]).replaceAll("").replace(',', '.'));
+            upperBound = Double.parseDouble(nonDigitPattern.matcher(boundaries[1]).replaceAll("").replace(',', '.'));
+        } catch (NumberFormatException e) {
+            resultat.setDescription(key + "Erreur : Format de nombre incorrect");
+            resultat.setOptionnel(true);
+            return resultat.getResultat();
+        }
+
+        // Les erreurs dans la valeur de l'étudiant sont des échecs pour ce critère.
+        try {
+            double valueA = Double.parseDouble(nonDigitPattern.matcher(A).replaceAll("").replace(',', '.'));
+            if (valueA >= lowerBound && valueA <= upperBound) {
+                resultat.setCorrect(true);
+                resultat.setPoint(resultat.getTotal());
+            } else {
+                resultat.setDescription(key + "Erreur : Hors de l'intervalle");
+            }
+        } catch (NumberFormatException e) {
+            resultat.setDescription(key + "Erreur : Format de nombre incorrect");
+        }
         return resultat.getResultat();
     }
 

@@ -44,6 +44,8 @@ import calcul.enumerations;
 import calcul.enumerations.typeFichier;
 import calcul.formatDateWriter;
 import fenetres.baliseStyle;
+import outils.BaremeAttribut;
+import outils.StatistiquesReperes;
 import outils.feedback2;
 import outils.feedback2.TypeAvertissement;
 import xml.EnsembleFichiers;
@@ -74,6 +76,15 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 	
 	@Override
 	public synchronized void run() {
+		String repereInvalide = premierRepereMalForme(commandes.sujet);
+		if (repereInvalide != null) {
+			SwingUtilities.invokeLater(() -> {
+				txt.setText("L’évaluation ne peut pas commencer. Repère statistique invalide.\n"
+						+ repereInvalide + "\nFormat attendu : ‽40-rep:formuleMoyenne");
+				txt.setCaretPosition(0);
+			});
+			return;
+		}
 		boolean zipperFeedbacks = commandes.zipfeedback;
 		Path dossierFeedbacks = Paths.get(commandes.path);
 		
@@ -310,12 +321,28 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		String controleDates = verifierDates && debutControle == null
 				? "Contrôle des dates non effectué : la date de début est absente ou invalide.\n" : "";
 		String finEvaluation = "** FIN**\n\n" + bilanDesNotes(analyses) + "\n"
+				+ bilanDesReperes(analyses)
 				+ bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages) + "\n" + controleDates + bilanArchive;
 		SwingUtilities.invokeLater(() -> {
 			txt.setText(finEvaluation + txt.getText());
 			txt.setCaretPosition(0);
 		});
 	}// Run
+
+	private static String premierRepereMalForme(node element) {
+		if (element == null) return null;
+		for (var attribut : element.getAttributs().entrySet()) {
+			if (BaremeAttribut.lire(attribut.getValue()).repereMalForme()) {
+				return "Attribut « " + attribut.getKey() + " » du nœud « " + element.getNameNode()
+						+ " » = " + attribut.getValue();
+			}
+		}
+		for (node enfant : element.getEnfants()) {
+			String erreur = premierRepereMalForme(enfant);
+			if (erreur != null) return erreur;
+		}
+		return null;
+	}
 
 	private static void genererFeedbacks(List<creerNodeEvaluationEtudiant> analyses, Path dossierFeedbacks,
 			ZipOutputStream zip, Map<TypeAvertissement, Integer> nombreMessages, Set<String> etudiantsAvecMessages)
@@ -406,6 +433,27 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 					.append(nombreMessages.getOrDefault(avertissement, 0)).append('\n');
 		}
 		return bilan.toString();
+	}
+
+	private static String bilanDesReperes(List<creerNodeEvaluationEtudiant> analyses) {
+		StatistiquesReperes statistiques = new StatistiquesReperes();
+		for (creerNodeEvaluationEtudiant analyse : analyses) {
+			for (node resultat : analyse.retourneAllEnfants("resultat")) {
+				statistiques.ajouterResultat(resultat.getAttributs()::get);
+			}
+		}
+		var reperes = statistiques.bilans();
+		if (reperes.isEmpty()) return "";
+
+		StringBuilder bilan = new StringBuilder("Bilan par repère\n");
+		for (var repere : reperes) {
+			long reussites = repere.reussites();
+			long echecs = repere.total() - reussites;
+			bilan.append(repere.nom()).append(" = ").append(reussites).append(reussites <= 1 ? " réussite sur " : " réussites sur ")
+					.append(repere.total()).append(" (").append(repere.taux()).append("), ")
+					.append(echecs).append(echecs <= 1 ? " échec\n" : " échecs\n");
+		}
+		return bilan.append('\n').toString();
 	}
 
 	private static String dateModificationAnterieure(node historique, Instant debutControle) {

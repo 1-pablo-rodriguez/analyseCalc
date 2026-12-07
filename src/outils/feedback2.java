@@ -30,6 +30,7 @@ import org.w3c.dom.NodeList;
 import calc.commandes;
 import calcul.calculNotesProgression;
 
+import outils.StatistiquesReperes.BilanRepere;
 import xml.creerNodeEvaluationEtudiant;
 import xml.node;
 
@@ -177,6 +178,7 @@ public class feedback2 {
         List<Element> elements = new ArrayList<>();
         collectFeedbackElements(analyse, elements);
         List<ResultatRow> rows = new ArrayList<>();
+        StatistiquesReperes statistiques = new StatistiquesReperes();
 
         for (Element res : elements) {
             for (NiveauTitre niveau : NIVEAUX_TITRES) {
@@ -193,6 +195,7 @@ public class feedback2 {
             }
             if (!"resultat".equals(res.getTagName())) continue;
 
+            statistiques.ajouterResultat(res::getAttribute);
             String correct = res.getAttribute("correct");
             String description = res.getAttribute("description");
             String valeurEtudiant = res.getAttribute("valeurEtudiant");
@@ -239,6 +242,7 @@ public class feedback2 {
                 commandes.noAfficheProgression ? "" : coefficientAffiche.stripTrailingZeros().toPlainString().replace('.', ','),
                 messages,
                 informationsClasseur,
+                statistiques.bilans(),
                 rows
         );
 
@@ -273,6 +277,7 @@ public class feedback2 {
             String progression,
             List<String> avertissements,
             InformationsClasseur informationsClasseur,
+            List<BilanRepere> reperes,
             List<ResultatRow> rows
     ) {
         StringBuilder sb = new StringBuilder();
@@ -319,12 +324,29 @@ public class feedback2 {
                 .classeur-metadonnees > div:first-child { grid-column: 1 / -1; }
                 .classeur-metadonnees dt { color: #4a6070; font-weight: 650; }
                 .classeur-metadonnees dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+                .reperes-liste { margin: 0; }
+                .reperes-liste > div {
+                  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+                  align-items: center; gap: 8px 20px; padding: 10px 0;
+                }
+                .reperes-liste > div + div { border-top: 1px solid #e0e8ef; }
+                .reperes-liste dt { overflow-wrap: anywhere; }
+                .reperes-liste dd {
+                  display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; align-items: center;
+                  gap: 12px; margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
+                }
+                .reperes-detail { display: block; font-size: .82rem; color: #4a6070; }
+                .reperes-barre { appearance: none; width: 100%; height: 12px; border-radius: 999px; background: #e6edf2; }
+                .reperes-barre::-webkit-meter-bar { border: 0; border-radius: 999px; background: #e6edf2; }
+                .reperes-barre::-webkit-meter-optimum-value { border-radius: 999px; background: #267573; }
+                .reperes-barre::-moz-meter-bar { border-radius: 999px; background: #267573; }
                 @media (max-width: 600px) {
                   body { margin: 14px; }
                   .resultat-entete { flex-direction: column; }
                   .resultat-marque { justify-items: start; text-align: left; }
                   .resultat-logo { width: min(64vw, 235px); }
                   .resultat-scores, .classeur-metadonnees { grid-template-columns: minmax(0, 1fr); }
+                  .reperes-liste > div { grid-template-columns: minmax(0, 1fr); }
                 }
                 .table-resultats { overflow-x: auto; }
                 table { width: 100%; border-collapse: collapse; }
@@ -394,6 +416,7 @@ public class feedback2 {
         ajouterInformationClasseur(sb, "Avec nombre de révision :", informationsClasseur.nombreRevisions());
         ajouterInformationClasseur(sb, "Date de création :", informationsClasseur.dateCreation());
         sb.append("    </dl>\n  </section>\n");
+        ajouterBilanDesReperes(sb, reperes);
 
         sb.append("""
               <div class="card">
@@ -456,6 +479,24 @@ public class feedback2 {
             """);
 
         return sb.toString();
+    }
+
+    private static void ajouterBilanDesReperes(StringBuilder sb, List<BilanRepere> reperes) {
+        if (reperes.isEmpty()) return;
+        sb.append("""
+              <section class="card" aria-labelledby="titre-reperes">
+                <h2 class="title" id="titre-reperes">Réussite par repère</h2>
+                <dl class="reperes-liste">
+            """);
+        for (BilanRepere repere : reperes) {
+            sb.append("      <div><dt>").append(escapeHtml(repere.nom())).append("</dt><dd>")
+                    .append("<meter class=\"reperes-barre\" min=\"0\" max=\"").append(repere.total())
+                    .append("\" value=\"").append(repere.reussites()).append("\" aria-hidden=\"true\"></meter>")
+                    .append("<span><strong>").append(escapeHtml(repere.taux())).append("</strong><span class=\"reperes-detail\">")
+                    .append(repere.reussites()).append(" / ").append(repere.total())
+                    .append("</span></span></dd></div>\n");
+        }
+        sb.append("    </dl>\n  </section>\n");
     }
 
     private static void ajouterInformationClasseur(StringBuilder sb, String libelle, String valeur) {

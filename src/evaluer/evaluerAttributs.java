@@ -282,49 +282,69 @@ public class evaluerAttributs {
 	/**
 	 * Trouve le node formatConditionnel de l'étudiant parmi les nodes de formatsConditionnelsEtudiant.<br>
 	 * Pour trouver le node formatConditionnel de l'étudiant, référence à condition.<br>
-	 * Les conditions sont comparées en minuscule.
+	 * Une condition avec ¦ utilise la même comparaison que son évaluation.
 	 * @param condition
 	 * @param formatsConditionnelsEtudiant
 	 * @return
 	 */
 	private node trouveLeFormatConditionnelEtudiant(String condition, node formatsConditionnelsEtudiant) {
-		if(condition.indexOf("‽")!=-1) condition = condition.substring(0, condition.indexOf("‽"));
-		
-		if(condition.contains("5000")) {
-			boolean stop =false;
-			stop = true;
-		}
-		
-		// 1) normaliser un peu
-	    condition = condition.replaceAll("\\s+", "").toLowerCase();
+		if (condition == null || formatsConditionnelsEtudiant == null) return null;
+		int separateurBareme = condition.indexOf('‽');
+		if (separateurBareme >= 0) condition = condition.substring(0, separateurBareme);
 
-	    // 2) split sur ≡ (et/ou ¦ si besoin)
-	    //    IMPORTANT: on split AVANT de supprimer ≡, sinon on perd le découpage
-	    String[] parts = condition.split("[≡¦↑¢]");
-
-		if(formatsConditionnelsEtudiant!=null) {
-			for(node enfantEtudiant : formatsConditionnelsEtudiant.retourneAllEnfants("formatConditionnel")) {
-				String A = enfantEtudiant.getAttributs().get("condition").toLowerCase();
-				A = A.replaceAll("\\s+", "");
-				if(A!=null) {
-					for(String B : parts) {
-						if(A.equals(B)) {
-		        			return enfantEtudiant;
-		        		}
-					}
-	        	}
+		boolean contientLitteral = condition.contains("¦");
+		String[] options = contientLitteral ? new String[0] : condition.replaceAll("\\s+", "").toLowerCase().split("[≡↑¢]");
+		outils comparaison = new outils();
+		for (node enfantEtudiant : formatsConditionnelsEtudiant.retourneAllEnfants("formatConditionnel")) {
+			String valeurEtudiant = enfantEtudiant.getAttributs().get("condition");
+			if (valeurEtudiant == null) continue;
+			if (contientLitteral) {
+				node resultat = comparaison.Compare("formatConditionnel", "condition", condition, valeurEtudiant);
+				if ("true".equals(resultat.getAttributs().get("correct"))) return enfantEtudiant;
+				continue;
+			}
+			String valeurNormalisee = valeurEtudiant.replaceAll("\\s+", "").toLowerCase();
+			for (String option : options) {
+				if (valeurNormalisee.equals(option)) return enfantEtudiant;
 			}
 		}
 		return null;
 	}
 	
 	/**
-	 * Trouve la colonne de l'étudiant.<br>
+	 * Trouve la colonne de l'étudiant, y compris dans un bloc de colonnes répétées.
 	 * @return
 	 */
 	private node trouveColonneEtudiant() {
-		if(nEtudiant==null) return null;
-		return nEtudiant.retourneFirstEnfant("colonne", "RefColonne", nSujet.getAttributs().get("RefColonne"));
+		String reference = nSujet.getAttributs().get("RefColonne");
+		if (nEtudiant == null || reference == null) return null;
+		int numeroColonne;
+		try {
+			numeroColonne = Integer.parseInt(reference);
+		} catch (NumberFormatException e) {
+			return null;
+		}
+		if (numeroColonne <= 0) return null;
+
+		node colonneRepetee = null;
+		for (node colonne : nEtudiant.getEnfants()) {
+			if (colonne == null || !"colonne".equals(colonne.getNameNode())) continue;
+			String debut = colonne.getAttributs().get("RefColonne");
+			if (reference.equals(debut)) return colonne;
+			String repetition = colonne.getAttributs().get("Repetition");
+			if (colonneRepetee != null || repetition == null) continue;
+			try {
+				int premiereColonne = Integer.parseInt(debut);
+				int nombreColonnes = Integer.parseInt(repetition);
+				if (premiereColonne > 0 && numeroColonne >= premiereColonne
+						&& numeroColonne - premiereColonne < nombreColonnes) {
+					colonneRepetee = colonne;
+				}
+			} catch (NumberFormatException e) {
+				// Ignorer les blocs dont la référence ou la répétition est invalide.
+			}
+		}
+		return colonneRepetee;
 	}
 
 	/**
