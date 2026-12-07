@@ -1,7 +1,11 @@
 package evaluer;
 
-import java.text.ParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import javax.swing.JEditorPane;
 
@@ -10,115 +14,141 @@ import xml.node;
 
 public class verificationHistorique {
 
-	node verif = new node();
-	
-	/**
-	 * Vérirication des historiques
-	 * @param verification
-	 * @param a
-	 * @return le node verif
-	 * @throws ParseException 
-	 * @throws CloneNotSupportedException 
-	 */
-	public verificationHistorique(node verification, JEditorPane txt) throws ParseException, CloneNotSupportedException {
-		
-		boolean trouveCorrespondances = false;
-		
-		verif.setNameNode("verification");
-		verif.addAttributs(verification.getAttributs());
-		verif.getAttributs().put("number_match", String.valueOf(commandes.number_match));
-		verif.getAttributs().put("mini_number_modification", String.valueOf(commandes.mini_number_modification));
-		verif.getAttributs().put("nombres_modifications_simultané_maxi", String.valueOf(commandes.nombres_modifications_simultané_maxi));
-		
-		ArrayList<node> LesFichiers = verification.retourneAllEnfants("fichier");
-		
-		System.out.println();
-		System.out.println("***** DEBUT VERIFICATION DES HISTORIQUES DES MODIFICATION ****");
-		System.out.println();
-		
-		commandes.message.append("\n\n***** DEBUT VERIFICATION DES HISTORIQUES DES MODIFICATION ****\n");
-		
-		int nbFichier = LesFichiers.size();
-		for(int i = 0 ; i < LesFichiers.size() ; i++) {	
-			
-			node nodStudent = new node();
-			nodStudent.setNameNode("fichier");
-			nodStudent.addAttributs(LesFichiers.get(i).getAttributs());
-			
-			ArrayList<node> HitoriqueDuFichier = LesFichiers.get(i).retourneAllEnfants("table:cell-content-change");
+	private final node verif = new node("verification");
+	private final Map<Integer, Set<String>> correspondancesPenalisees = new LinkedHashMap<>();
 
-			int nombreModifications = HitoriqueDuFichier.size();
-			
-			nodStudent.getAttributs().put("nombre_modification", String.valueOf(nombreModifications));
+	// Les attributs sont comparés par nom, indépendamment de leur ordre dans le XML.
+	private record ElementXml(String nom, Map<String, String> attributs, List<String> contenu,
+			List<ElementXml> enfants) {
+		static ElementXml lire(node element) {
+			return new ElementXml(element.getNameNode(), Map.copyOf(element.getAttributs()),
+					List.copyOf(element.getContenu()), element.getEnfants().stream().map(ElementXml::lire).toList());
+		}
+	}
 
-			// Affichage message
-			String nameStudent1 = LesFichiers.get(i).getAttributs().get("dossier");
-			String AffichageMessageEcran = "Analyse du fichier " + i + " / " + nbFichier +"\n" + LesFichiers.get(i).getAttributs().get("dossier") + " -  number of modifications : " + nombreModifications;
-			txt.setText(AffichageMessageEcran);
-			
-			@SuppressWarnings("unchecked")
-			ArrayList<node> LesFichiers2 = (ArrayList<node>) LesFichiers.clone();
-			LesFichiers2.remove(i);
+	private record Modification(String id, String feuille, String ligne, String colonne, String auteur, String date) {}
 
+	private record Fichier(int index, String nom, String nomFichier, Map<List<ElementXml>, Modification> modifications) {}
 
-			// Parcours toutes les modifications dans l'historique du fichier de l'étudiants
-			// pour les comparer à tous les autres.
-			for(int j = 0 ; j < HitoriqueDuFichier.size(); j++) {
-				for(int i2 = 0 ; i2 < LesFichiers2.size(); i2++) {
-					String nameStudent2 = LesFichiers2.get(i2).getAttributs().get("dossier");
-					String AffichageMessageEcran2 = AffichageMessageEcran + "\n" + "Recherche correspondance avec " + nameStudent2;
-					txt.setText(AffichageMessageEcran2);
-					int compteurnombreCorrespondance=0;
-					boolean correspondance = false;
-					node Tempo = new node("liste_comparer");
-					ArrayList<node> HitoriqueDuFichier2 = LesFichiers2.get(i2).retourneAllEnfants("table:cell-content-change");
-					for(int j2 = 0 ; j2 <HitoriqueDuFichier2.size(); j2++ ) {
-						if(HitoriqueDuFichier.get(j).enfantsTousIdentique(HitoriqueDuFichier2.get(j2))) {
-							txt.setText(AffichageMessageEcran2 + "\n" + "TROUVE CORRESPONDANCE");
-							compteurnombreCorrespondance++;
-							correspondance=true;
-							node A = new node("C"+String.valueOf(compteurnombreCorrespondance));
-							node B = new node("student1");
-							B.addAttribut("id", nameStudent1);
-							B.addEnfant(HitoriqueDuFichier.get(j));
-							node C = new node("student2");
-							C.addAttribut("id", nameStudent2);
-							C.addEnfant(HitoriqueDuFichier2.get(j2));
-							A.addEnfant(B);
-							A.addEnfant(C);
-							Tempo.addEnfant(A);
-						}
-					}
-					if(correspondance) {
-						node NodeCorrespondance = new node("correspondance");
-						NodeCorrespondance.addAttribut("student1", nameStudent1);
-						NodeCorrespondance.addAttribut("student2", nameStudent2);
-						NodeCorrespondance.addAttribut("nombreCorrespondance", String.valueOf(compteurnombreCorrespondance));
-						NodeCorrespondance.addEnfant(Tempo);
-						verif.addEnfant(NodeCorrespondance);
-						trouveCorrespondances=true;
-					}
+	public verificationHistorique(node verification, JEditorPane txt) {
+		int seuil = commandes.number_match;
+		verif.getAttributs().putAll(verification.getAttributs());
+		verif.addAttribut("number_match", Integer.toString(seuil));
+		verif.addAttribut("mini_number_modification", Integer.toString(commandes.mini_number_modification));
+		verif.addAttribut("nombres_modifications_simultané_maxi", Integer.toString(commandes.nombres_modifications_simultané_maxi));
+
+		List<Fichier> fichiers = new ArrayList<>();
+		for (node source : verification.retourneAllEnfants("fichier")) {
+			fichiers.add(lireFichier(source, fichiers.size()));
+		}
+
+		int nombrePaires = 0;
+		int nombrePairesAuSeuil = 0;
+		for (int i = 0; i < fichiers.size(); i++) {
+			Fichier premier = fichiers.get(i);
+			if (premier.modifications().isEmpty()) continue;
+			txt.setText("Comparaison des historiques : fichier " + (i + 1) + " / " + fichiers.size());
+			for (int j = i + 1; j < fichiers.size(); j++) {
+				Fichier second = fichiers.get(j);
+				if (second.modifications().isEmpty()) continue;
+				node paire = comparer(premier, second);
+				int nombre = paire.getNbrEnfants();
+				if (nombre == 0) continue;
+
+				boolean seuilAtteint = nombre >= seuil;
+				paire.addAttribut("nombreCorrespondance", Integer.toString(nombre));
+				paire.addAttribut("seuilAtteint", Boolean.toString(seuilAtteint));
+				verif.addEnfant(paire);
+				nombrePaires++;
+				if (seuilAtteint) {
+					ajouterCorrespondance(premier, second);
+					ajouterCorrespondance(second, premier);
+					nombrePairesAuSeuil++;
 				}
 			}
-			
 		}
-		if(trouveCorrespondances) {
-			String AffichageMessageEcran = 
-					"┌─────────────────────────────────────────────────┐\n"+
-					"│            TROUVE DES CORREPONDNACES            │\n"+
-					"│                ENTRE DES FICHIERS               │\n"+
-					"└─────────────────────────────────────────────────┘\n\n"+
-					"Le fichier Verif.xml se trouve dans le dossier de l'application."+
-					commandes.pathApp;
-			txt.setText(AffichageMessageEcran);
+
+		verif.addAttribut("nombre_paires_correspondantes", Integer.toString(nombrePaires));
+		verif.addAttribut("nombre_paires_au_seuil", Integer.toString(nombrePairesAuSeuil));
+		txt.setText("Historiques comparés : " + nombrePaires + " paire(s) avec des correspondances, "
+				+ nombrePairesAuSeuil + " au seuil de " + seuil + ".");
+	}
+
+	private Fichier lireFichier(node source, int index) {
+		List<node> changements = source.retourneAllEnfants("table:cell-content-change");
+		Map<List<ElementXml>, Modification> modifications = new LinkedHashMap<>();
+		for (node changement : changements) {
+			node adresse = changement.retourneFirstEnfant("table:cell-address");
+			node informations = changement.retourneFirstEnfant("office:change-info");
+			String date = lireContenu(informations, "dc:date");
+			if (adresse == null || date.isBlank()) continue;
+
+			String feuille = adresse.getAttributs().getOrDefault("table:table", "");
+			String ligne = adresse.getAttributs().getOrDefault("table:row", "");
+			String colonne = adresse.getAttributs().getOrDefault("table:column", "");
+			if (feuille.isBlank() || ligne.isBlank() || colonne.isBlank()) continue;
+
+			// Une même modification ne compte qu'une fois par fichier, même si son identifiant diffère.
+			List<ElementXml> cle = changement.getEnfants().stream()
+					.filter(enfant -> !"table:previous".equals(enfant.getNameNode()))
+					.map(ElementXml::lire).toList();
+			modifications.putIfAbsent(cle, new Modification(changement.getAttributs().get("table:id"),
+					feuille, ligne, colonne, lireContenu(informations, "dc:creator"), date));
 		}
-		System.gc();   // Demande de nettoyage du GC
-	}	
-				
+
+		String nomFichier = source.getAttributs().getOrDefault("filename", "")
+				.replace("<root>", "").replace("</root>", "");
+		String nom = source.getAttributs().getOrDefault("dossier", "");
+		if (nom.isBlank()) nom = nomFichier.isBlank() ? "Classeur " + (index + 1) : nomFichier;
+		node resume = new node("fichier", verif);
+		resume.addAttribut("indexFichier", Integer.toString(index));
+		resume.addAttribut("dossier", nom);
+		resume.addAttribut("filename", nomFichier);
+		resume.addAttribut("historiquePresent", Boolean.toString(source.retourneAllEnfants("table:tracked-changes")
+				.stream().anyMatch(node::isHasEnfant)));
+		resume.addAttribut("nombre_modification", Integer.toString(changements.size()));
+		resume.addAttribut("nombre_modifications_comparables", Integer.toString(modifications.size()));
+		return new Fichier(index, nom, nomFichier, modifications);
+	}
+
+	private static String lireContenu(node parent, String nom) {
+		node enfant = parent == null ? null : parent.retourneFirstEnfant(nom);
+		return enfant == null ? "" : enfant.getContenuAvecTousLesContenusDesEnfants();
+	}
+
+	private static node comparer(Fichier premier, Fichier second) {
+		node paire = new node("correspondance");
+		for (var entree : premier.modifications().entrySet()) {
+			Modification autre = second.modifications().get(entree.getKey());
+			if (autre == null) continue;
+			Modification commune = entree.getValue();
+			node detail = new node("modification", paire);
+			detail.addAttribut("indexFeuille", commune.feuille());
+			detail.addAttribut("indexLigne", commune.ligne());
+			detail.addAttribut("indexColonne", commune.colonne());
+			detail.addAttribut("auteur", commune.auteur());
+			detail.addAttribut("date", commune.date());
+			detail.addAttribut("id1", commune.id());
+			detail.addAttribut("id2", autre.id());
+		}
+		paire.addAttribut("student1", premier.nom());
+		paire.addAttribut("student2", second.nom());
+		paire.addAttribut("fichier1", premier.nomFichier());
+		paire.addAttribut("fichier2", second.nomFichier());
+		paire.addAttribut("indexFichier1", Integer.toString(premier.index()));
+		paire.addAttribut("indexFichier2", Integer.toString(second.index()));
+		return paire;
+	}
+
+	private void ajouterCorrespondance(Fichier fichier, Fichier autre) {
+		correspondancesPenalisees.computeIfAbsent(fichier.index(), index -> new LinkedHashSet<>()).add(autre.nom());
+	}
+
+	public String nomsDesCorrespondances(int indexFichier) {
+		return String.join(", ", correspondancesPenalisees.getOrDefault(indexFichier, Set.of()));
+	}
+
 	public node getVerif() {
 		return verif;
 	}
-	
-	
-	
 }

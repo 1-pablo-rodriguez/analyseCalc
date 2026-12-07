@@ -1,30 +1,40 @@
 package calc;
 
+import calcul.calculNotesProgression;
 import calcul.formatDateWriter;
 import xml.node;
 
 public class chargementParametresFichierAnalyse {
 
-	private static int lireDureeEditionMinimale(node sujet) {
+	private static int lireDuree(node sujet, String attribut, int defaut) {
 		if (sujet != null) {
-			String valeur = sujet.getAttributs().get(commandes.ATTRIBUT_DUREE_EDITION_MINIMALE);
+			String valeur = sujet.getAttributs().get(attribut);
 			if (valeur != null) {
 				try {
-					int secondes = Integer.parseInt(valeur.strip());
-					if (secondes >= 0) return secondes;
+					int duree = Integer.parseInt(valeur.strip());
+					if (duree >= 0) return duree;
 				} catch (NumberFormatException e) {
 					// Une ancienne valeur invalide est remplacée par le seuil par défaut en mémoire.
 				}
 			}
 		}
-		return commandes.DUREE_EDITION_MINIMALE_PAR_DEFAUT;
+		return defaut;
 	}
 
 	/**
 	 * Chargement des paramètres du fichier d'analyse.</br>
 	 */
 	public  chargementParametresFichierAnalyse() {
-		commandes.dureeEditionMinimale = lireDureeEditionMinimale(commandes.sujet);
+		node sujet = commandes.sujet;
+		commandes.dureeEditionMinimale = lireDuree(sujet, commandes.ATTRIBUT_DUREE_EDITION_MINIMALE,
+				commandes.DUREE_EDITION_MINIMALE_PAR_DEFAUT);
+		commandes.dureeEvaluationMinutes = lireDuree(sujet, commandes.ATTRIBUT_DUREE_EVALUATION_MINUTES, 0);
+		commandes.controleDureeEvaluation =
+				sujet != null && Boolean.parseBoolean(sujet.getAttributs().get(commandes.ATTRIBUT_CONTROLE_DUREE_EVALUATION));
+		commandes.analyse_controleDateModificationMini =
+				sujet != null && Boolean.parseBoolean(sujet.getAttributs().get("controleDateModificationMini"));
+		commandes.analyse_modificationDateMini = sujet == null ? null
+				: formatDateWriter.lireDateHeureODF(sujet.getAttributs().get("modificationDateMini"));
 		node evaluation = commandes.evaluationChargeEnMemoire;
 		if (evaluation == null) evaluation = new node();
 		
@@ -38,11 +48,7 @@ public class chargementParametresFichierAnalyse {
 			}
 			
 			// Chargement de la progression
-			if(commandes.sujet.getAttributs().get("progression")!=null) {
-				commandes.analyse_progression= Double.valueOf(commandes.sujet.getAttributs().get("progression"));
-			}else {
-				commandes.analyse_progression = 1.0;
-			}
+			commandes.analyse_progression = calculNotesProgression.lireCoefficient(commandes.sujet.getAttributs().get("progression"));
 			
 			// Chargement de la notefrom
 			if(commandes.sujet.getAttributs().get("bareme")!=null) {
@@ -58,13 +64,6 @@ public class chargementParametresFichierAnalyse {
 				commandes.analyse_creationDate= commandes.sujet.getAttributs().get("creationDate");
 			}else {
 				commandes.analyse_creationDate = "";
-			}
-			
-			// Chargement de modificationDateMini
-			if(commandes.sujet.getAttributs().get("modificationDateMini")!=null) {
-				commandes.analyse_modificationDateMini= formatDateWriter.DateLibreOffice(commandes.sujet.getAttributs().get("modificationDateMini"));
-			}else {
-				commandes.analyse_modificationDateMini= null;
 			}
 			
 			// Chargement de la version
@@ -93,13 +92,6 @@ public class chargementParametresFichierAnalyse {
 				commandes.analyse_controleDateCreation = Boolean.valueOf(commandes.sujet.getAttributs().get("controleDateCreation"));
 			}else {
 				commandes.analyse_controleDateCreation = false;
-			}
-			
-			// Chargement du modificationDateMini
-			if(commandes.sujet.getAttributs().get("controleDateModificationMini")!=null) {
-				commandes.analyse_controleDateModificationMini = Boolean.valueOf(commandes.sujet.getAttributs().get("controleDateModificationMini"));
-			}else {
-				commandes.analyse_controleDateModificationMini = false;
 			}
 			
 			// Chargement du presenceMetaSujet

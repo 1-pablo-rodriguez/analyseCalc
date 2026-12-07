@@ -676,8 +676,12 @@ protected boolean nodeClose = false;
 	}
 
 	public String lireTexteCommentaire() {
+		return lireTexteXML();
+	}
+
+	public String lireTexteXML() {
 		StringBuilder texte = new StringBuilder();
-		ajouterContenuCommentaire(texte);
+		ajouterContenuXML(texte);
 		return ENTITE_XML.matcher(texte).replaceAll(entite -> Matcher.quoteReplacement(switch (entite.group(1)) {
 			case "amp" -> "&";
 			case "lt" -> "<";
@@ -698,12 +702,12 @@ protected boolean nodeClose = false;
 		}
 	}
 
-	private void ajouterContenuCommentaire(StringBuilder texte) {
+	private void ajouterContenuXML(StringBuilder texte) {
 		var fragments = contenu.iterator();
 		for (node enfant : enfants) {
 			if (enfant == null) continue;
 			if (fragments.hasNext()) texte.append(Objects.toString(fragments.next(), ""));
-			enfant.ajouterContenuCommentaire(texte);
+			enfant.ajouterContenuXML(texte);
 		}
 		while (fragments.hasNext()) texte.append(Objects.toString(fragments.next(), ""));
 	}
@@ -713,9 +717,13 @@ protected boolean nodeClose = false;
 		if (texte.isBlank()) return;
 
 		// Le lecteur du fichier d’analyse conserve les entités XML et retire les sauts de ligne bruts.
-		addContenu(texte.replace("\r\n", "\n").replace('\r', '\n')
+		addContenu(echappeTexteXML(texte));
+	}
+
+	public static String echappeTexteXML(String texte) {
+		return texte.replace("\r\n", "\n").replace('\r', '\n')
 			.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-			.replace("\n", "&#10;").replace("\t", "&#9;"));
+			.replace("\n", "&#10;").replace("\t", "&#9;");
 	}
 
 	private void effacerTexteCommentaire() {

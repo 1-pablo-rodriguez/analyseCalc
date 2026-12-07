@@ -3,12 +3,21 @@ package outils;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -19,14 +28,31 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import calc.commandes;
-
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import calcul.calculNotesProgression;
 
 import xml.creerNodeEvaluationEtudiant;
 import xml.node;
 
 public class feedback2 {
+
+    public enum TypeAvertissement {
+        DUREE_EVALUATION_DEPASSEE("Durée de l’évaluation dépassée = coefficient de progression modifié"),
+        MODIFICATION_ANTERIEURE("Une date de modification est antérieure au début de l’évaluation."),
+        CORRESPONDANCE_HISTORIQUE("Correspondance retrouvée chez"),
+        FICHIER_IDENTIQUE("Existence d'un fichier identique parmi les fichiers remis"),
+        DUREE_EDITION_COURTE("Détection : durée d'édition trop faible (copier coller ou IA)"),
+        GENERATION_IA("Généré par une IA");
+
+        private final String libelle;
+
+        TypeAvertissement(String libelle) {
+            this.libelle = libelle;
+        }
+
+        public String libelle() {
+            return libelle;
+        }
+    }
 
     private static final List<NiveauTitre> NIVEAUX_TITRES = List.of(
         new NiveauTitre("titre1", "h2", "section-title"),
@@ -36,9 +62,26 @@ public class feedback2 {
 
     private record NiveauTitre(String attribut, String balise, String classe) {}
 
+    private static final DateTimeFormatter DATE_CREATION = DateTimeFormatter.ofPattern("dd/MM/uuuu 'à' HH:mm:ss[ XXX]");
+    private static final String LOGO_RESULTAT = chargerLogoResultat();
+
+    private record InformationsClasseur(String generateur, String dureeEdition, String nombreRevisions, String dateCreation) {}
+
+    public record FeedbackHtml(String html, Set<TypeAvertissement> avertissements) {}
+
     public static void generateFeedbackHtml(node anaInit, Path outputHtmlPath) throws IOException {
-        if (anaInit == null) throw new IllegalArgumentException("anaInit est null");
+        genererFeedbackAvecAvertissements(anaInit, outputHtmlPath);
+    }
+
+    public static Set<TypeAvertissement> genererFeedbackAvecAvertissements(node anaInit, Path outputHtmlPath) throws IOException {
         if (outputHtmlPath == null) throw new IllegalArgumentException("outputHtmlPath est null");
+        FeedbackHtml feedback = preparerFeedback(anaInit);
+        Files.writeString(outputHtmlPath, feedback.html(), StandardCharsets.UTF_8);
+        return feedback.avertissements();
+    }
+
+    public static FeedbackHtml preparerFeedback(node anaInit) {
+        if (anaInit == null) throw new IllegalArgumentException("anaInit est null");
 
         anaInit.saveNodeEnXMLinNewFile("nAnalyse.xml", commandes.pathApp);
         
@@ -49,7 +92,7 @@ public class feedback2 {
         }
 
         Element analyse = convertXmlToDomAnalyseElement(anaText);
-        generateFeedbackFromDomAnalyse(analyse, outputHtmlPath);
+        return generateFeedbackFromDomAnalyse(analyse);
     }
 
     private static Element convertXmlToDomAnalyseElement(StringBuilder xmlBuilder) {
@@ -83,7 +126,7 @@ public class feedback2 {
         }
     }
 
-    private static void generateFeedbackFromDomAnalyse(Element analyse, Path outputHtmlPath) throws IOException {
+    private static FeedbackHtml generateFeedbackFromDomAnalyse(Element analyse) {
         
 	
     	String nomEtudiant = analyse.getAttribute("nomEtudiant");
@@ -92,18 +135,44 @@ public class feedback2 {
         double bareme = parseDoubleSafe(analyse.getAttribute("bareme"), 0.0);
         double pointGagner = parseDoubleSafe(analyse.getAttribute("pointGagner"), 0.0);
         double nbrPointTotal = parseDoubleSafe(analyse.getAttribute("nbrPointTotal"), 0.0);
+        double progressionInitiale = calculNotesProgression.lireCoefficient(
+                analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION));
+        String progressionAjustee = analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION_AJUSTEE);
+        double progression = creerNodeEvaluationEtudiant.progressionAppliquee(progressionAjustee, progressionInitiale);
 
-        boolean noteNulle = creerNodeEvaluationEtudiant.noteForceeAZero(analyse::getAttribute);
-        double note = creerNodeEvaluationEtudiant.calculNoteFinale(bareme, pointGagner, nbrPointTotal, noteNulle);
+        double note = creerNodeEvaluationEtudiant.calculNoteFinale(
+                analyse::getAttribute, bareme, pointGagner, nbrPointTotal, progressionInitiale);
         DecimalFormat df = new DecimalFormat("0.00");
-        String avertissement = "";
-        if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
-            avertissement = "Existence d'un fichier identique parmi les fichiers remis";
-        } else if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION_COURTE))) {
-            avertissement = "Détection : durée d'édition trop faible (copier coller ou IA)";
-        } else if (noteNulle) {
-            avertissement = "Généré par une IA";
+        Set<TypeAvertissement> avertissements = EnumSet.noneOf(TypeAvertissement.class);
+        BigDecimal coefficientAffiche = BigDecimal.valueOf(progression);
+        if (!progressionAjustee.isBlank()) {
+            avertissements.add(TypeAvertissement.DUREE_EVALUATION_DEPASSEE);
+            coefficientAffiche = coefficientAffiche.setScale(6, RoundingMode.HALF_UP);
         }
+        if (!analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_MODIFICATION_ANTERIEURE).isBlank()) {
+            avertissements.add(TypeAvertissement.MODIFICATION_ANTERIEURE);
+        }
+        String correspondances = analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_CORRESPONDANCES_HISTORIQUE);
+        if (!correspondances.isBlank()) {
+            avertissements.add(TypeAvertissement.CORRESPONDANCE_HISTORIQUE);
+        } else if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
+            avertissements.add(TypeAvertissement.FICHIER_IDENTIQUE);
+        } else if (creerNodeEvaluationEtudiant.dureeEditionCourtePenalisee(
+                analyse::getAttribute, bareme, pointGagner, nbrPointTotal, progressionInitiale)) {
+            avertissements.add(TypeAvertissement.DUREE_EDITION_COURTE);
+        } else if (creerNodeEvaluationEtudiant.signaleGenerationIA(analyse::getAttribute)) {
+            avertissements.add(TypeAvertissement.GENERATION_IA);
+        }
+        List<String> messages = avertissements.stream()
+                .map(type -> type == TypeAvertissement.CORRESPONDANCE_HISTORIQUE
+                        ? type.libelle() + " : " + correspondances : type.libelle())
+                .toList();
+
+        InformationsClasseur informationsClasseur = new InformationsClasseur(
+                analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_GENERATEUR),
+                formaterDureeEdition(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION)),
+                analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_NOMBRE_REVISIONS),
+                formaterDateCreation(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_CREATION)));
 
         List<Element> elements = new ArrayList<>();
         collectFeedbackElements(analyse, elements);
@@ -167,11 +236,13 @@ public class feedback2 {
                 df.format(bareme),
                 df.format(pointGagner),
                 df.format(nbrPointTotal),
-                avertissement,
+                commandes.noAfficheProgression ? "" : coefficientAffiche.stripTrailingZeros().toPlainString().replace('.', ','),
+                messages,
+                informationsClasseur,
                 rows
         );
 
-        Files.writeString(outputHtmlPath, html, StandardCharsets.UTF_8);
+        return new FeedbackHtml(html, avertissements);
     }
 
     // Parcours dans l'ordre XML : le titre précède les résultats de ses enfants.
@@ -199,7 +270,9 @@ public class feedback2 {
             String bareme,
             String pointGagner,
             String nbrPointTotal,
-            String avertissement,
+            String progression,
+            List<String> avertissements,
+            InformationsClasseur informationsClasseur,
             List<ResultatRow> rows
     ) {
         StringBuilder sb = new StringBuilder();
@@ -215,8 +288,45 @@ public class feedback2 {
                 body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #222; }
                 .card { border: 1px solid #ddd; border-radius: 10px; padding: 16px; margin-bottom: 18px; }
                 .title { font-size: 1.2rem; font-weight: 700; margin: 0 0 10px 0; }
-                .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
-                .meta div { background: #fafafa; border: 1px solid #eee; border-radius: 8px; padding: 10px; }
+                .resultat {
+                  padding: clamp(16px, 3vw, 28px); border-color: #dbe4ed; border-top: 4px solid #235775;
+                  background: #eef7f4; color: #172f42;
+                }
+                .resultat-entete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
+                .resultat-entete > div { min-width: 0; max-width: 100%; }
+                .resultat-marque { display: grid; justify-items: end; gap: 8px; text-align: right; }
+                .resultat-logo { display: block; width: clamp(145px, 27vw, 285px); max-width: 100%; height: auto; }
+                .resultat .title { margin-bottom: 6px; }
+                .resultat-etudiant { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+                .resultat-date { margin: 0; font-size: .9rem; }
+                .resultat-libelle {
+                  display: block; margin-bottom: 4px; color: #4a6070; font-size: .82rem; font-weight: 650;
+                }
+                .resultat-scores { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; margin-top: 18px; }
+                .resultat-note, .resultat-points { padding: 14px 16px; border: 1px solid #e0e8ef; border-radius: 9px; }
+                .resultat-note { background: #e6f0f8; }
+                .resultat-points { background: #f8fbfa; }
+                .resultat-chiffres { margin: 0; font-variant-numeric: tabular-nums; }
+                .resultat-bareme { color: #4a6070; font-size: 1rem; }
+                .resultat-progression { margin: 4px 0 0; color: #4a6070; font-size: .8rem; overflow-wrap: anywhere; }
+                .resultat-points .resultat-chiffres { font-size: 1.15rem; font-weight: 650; }
+                .resultat-avertissement { margin: 8px 0 0; border-left: 2px solid #b42318; padding-left: 9px; }
+                .resultat-explication { margin: 12px 0 0; }
+                .classeur-metadonnees {
+                  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 16px 0 0;
+                  padding-top: 14px; border-top: 1px solid #e0e8ef; font-size: .9rem;
+                }
+                .classeur-metadonnees > div:first-child { grid-column: 1 / -1; }
+                .classeur-metadonnees dt { color: #4a6070; font-weight: 650; }
+                .classeur-metadonnees dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+                @media (max-width: 600px) {
+                  body { margin: 14px; }
+                  .resultat-entete { flex-direction: column; }
+                  .resultat-marque { justify-items: start; text-align: left; }
+                  .resultat-logo { width: min(64vw, 235px); }
+                  .resultat-scores, .classeur-metadonnees { grid-template-columns: minmax(0, 1fr); }
+                }
+                .table-resultats { overflow-x: auto; }
                 table { width: 100%; border-collapse: collapse; }
                 th, td { border: 1px solid #ddd; padding: 10px; vertical-align: top; }
                 th { background: #f3f3f3; text-align: left; }
@@ -225,7 +335,7 @@ public class feedback2 {
                 .muted { color: #666; font-size: 0.95rem; }
                 code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92rem; }
                 .wrap { white-space: normal; word-break: break-word; }
-                .note-big {font-size: 1.8rem;font-weight: 800;line-height: 1.1;letter-spacing: 0.2px;}
+                .note-big { font-size: 2.2rem; font-weight: 800; line-height: 1.1; }
                 .section-title {
                   margin: 28px 0 12px;
                   font-size: 16pt;
@@ -241,42 +351,49 @@ public class feedback2 {
             <body>
             """);
 
+        StringBuilder alerteHtml = new StringBuilder();
+        for (String avertissement : avertissements) {
+            alerteHtml.append("<p class=\"resultat-avertissement\"><strong class=\"ko\">")
+                    .append(escapeHtml(avertissement)).append("</strong></p>");
+        }
+        String coefficientHtml = progression.isEmpty() ? ""
+                : "<p class=\"resultat-progression\">Coef. progression = " + escapeHtml(progression) + "</p>";
+        String explicationNote = avertissements.isEmpty() && !progression.isEmpty()
+                ? "Calcul : note = barème × (points gagnés / total des points)<sup>" + progression + "</sup>"
+                : "Les points indiqués correspondent aux critères évalués.";
         sb.append("""
-              <div class="card">
-                <div class="title">Résultat</div>
-                <div class="meta">
-            """);
-
-        sb.append("      <div><strong>Étudiant</strong><br><span class=\"wrap\">")
-        .append(escapeHtml(nomEtudiant))
-        .append("</span></div>\n");
-
-      sb.append("      <div><strong>Date du feedback</strong><br>")
-        .append(escapeHtml(dateFeedback))
-        .append("</div>\n");
-
-      sb.append("      <div><strong>Note</strong><br><span class=\"note-big\">")
-          .append(escapeHtml(note))
-          .append("</span>");
-      if (!avertissement.isEmpty()) {
-          sb.append("<br><strong class=\"ko\">").append(escapeHtml(avertissement)).append("</strong>");
-      }
-      sb.append("</div>\n");
-
-      sb.append("      <div><strong>Barème</strong><br>")
-        .append(escapeHtml(bareme))
-        .append("</div>\n");
-
-      sb.append("      <div><strong>Points</strong><br>")
-        .append(escapeHtml(pointGagner))
-        .append(" / ")
-        .append(escapeHtml(nbrPointTotal))
-        .append("</div>\n");
-
-        sb.append("        </div>\n        <p class=\"muted\" style=\"margin-top:12px;\">");
-        sb.append(avertissement.isEmpty() ? "Calcul : note = barème × (points gagnés / points total)"
-                : "Les points indiqués correspondent aux critères évalués.");
-        sb.append("</p>\n      </div>\n");
+              <section class="card resultat" aria-labelledby="titre-resultat">
+                <header class="resultat-entete">
+                  <div>
+                    <h2 class="title" id="titre-resultat">Résultat</h2>
+                    <p class="resultat-etudiant"><span class="resultat-libelle">Étudiant</span><strong>%s</strong></p>
+                  </div>
+                  <div class="resultat-marque">
+                    %s
+                    <p class="resultat-date"><span class="resultat-libelle">Date du feedback</span>%s</p>
+                  </div>
+                </header>
+                <div class="resultat-scores">
+                  <div class="resultat-note">
+                    <span class="resultat-libelle">Note</span>
+                    <p class="resultat-chiffres"><span class="note-big">%s</span> <span class="resultat-bareme">/ %s</span></p>
+                    %s
+                    %s
+                  </div>
+                  <div class="resultat-points">
+                    <span class="resultat-libelle">Points</span>
+                    <p class="resultat-chiffres">%s / %s</p>
+                  </div>
+                </div>
+                <p class="muted resultat-explication">%s</p>
+                <dl class="classeur-metadonnees" aria-label="Informations du classeur">
+            """.formatted(escapeHtml(nomEtudiant), LOGO_RESULTAT, escapeHtml(dateFeedback), escapeHtml(note), escapeHtml(bareme),
+                coefficientHtml, alerteHtml, escapeHtml(pointGagner), escapeHtml(nbrPointTotal), explicationNote));
+        ajouterInformationClasseur(sb, "Généré par :", informationsClasseur.generateur());
+        ajouterInformationClasseur(sb, "Durée d'édition :", informationsClasseur.dureeEdition());
+        ajouterInformationClasseur(sb, "Avec nombre de révision :", informationsClasseur.nombreRevisions());
+        ajouterInformationClasseur(sb, "Date de création :", informationsClasseur.dateCreation());
+        sb.append("    </dl>\n  </section>\n");
 
         sb.append("""
               <div class="card">
@@ -287,7 +404,7 @@ public class feedback2 {
         for (ResultatRow r : rows) {
             if (r.texte != null) {
                 if (tableOuverte) {
-                    sb.append("</tbody></table>\n");
+                    sb.append("</tbody></table></div>\n");
                     tableOuverte = false;
                 }
                 if (r.niveauTitre == null) {
@@ -302,7 +419,7 @@ public class feedback2 {
 
             if (!tableOuverte) {
                 sb.append("""
-                <table>
+                <div class="table-resultats"><table>
                   <thead>
                     <tr>
 					  <th>feuille</th>
@@ -330,7 +447,7 @@ public class feedback2 {
         }
 
         if (tableOuverte) {
-            sb.append("</tbody></table>\n");
+            sb.append("</tbody></table></div>\n");
         }
         sb.append("""
               </div>
@@ -339,6 +456,53 @@ public class feedback2 {
             """);
 
         return sb.toString();
+    }
+
+    private static void ajouterInformationClasseur(StringBuilder sb, String libelle, String valeur) {
+        sb.append("      <div><dt>").append(libelle).append("</dt><dd>")
+                .append(escapeHtml(valeur.isBlank() ? "Non renseigné" : valeur))
+                .append("</dd></div>\n");
+    }
+
+    private static String chargerLogoResultat() {
+        try (InputStream logo = feedback2.class.getResourceAsStream("/accueilanalyseCalcl.svg")) {
+            if (logo == null) return "";
+            String image = Base64.getEncoder().encodeToString(logo.readAllBytes());
+            return "<img class=\"resultat-logo\" src=\"data:image/svg+xml;base64," + image
+                    + "\" alt=\"AnalyseCalc\" width=\"514\" height=\"126\">";
+        } catch (IOException e) {
+            System.err.println("Lecture du logo AnalyseCalc impossible : " + e.getMessage());
+            return "";
+        }
+    }
+
+    private static String formaterDureeEdition(String valeur) {
+        if (valeur.isBlank()) return valeur;
+        try {
+            Duration duree = Duration.parse(valeur);
+            if (duree.isNegative()) return valeur;
+
+            List<String> unites = new ArrayList<>();
+            if (duree.toDaysPart() > 0) unites.add(duree.toDaysPart() + " j");
+            if (duree.toHoursPart() > 0) unites.add(duree.toHoursPart() + " h");
+            if (duree.toMinutesPart() > 0) unites.add(duree.toMinutesPart() + " min");
+            if (duree.toSecondsPart() > 0 || duree.getNano() > 0 || unites.isEmpty()) {
+                BigDecimal secondes = BigDecimal.valueOf(duree.toSecondsPart()).add(BigDecimal.valueOf(duree.getNano(), 9));
+                unites.add(secondes.stripTrailingZeros().toPlainString().replace('.', ',') + " s");
+            }
+            return String.join(" ", unites);
+        } catch (DateTimeParseException e) {
+            return valeur;
+        }
+    }
+
+    private static String formaterDateCreation(String valeur) {
+        if (valeur.isBlank()) return valeur;
+        try {
+            return DateTimeFormatter.ISO_DATE_TIME.parse(valeur, DATE_CREATION::format);
+        } catch (DateTimeParseException e) {
+            return valeur;
+        }
     }
 
     private static double parseDoubleSafe(String s, double fallback) {

@@ -46,11 +46,8 @@ public class removeEvaluation {
 		
 		if(file!=null) {
 			//Lecture de la base de données
-			BufferedReader br;
-			try {
-				br = new BufferedReader(
-				        new InputStreamReader(
-				            new FileInputStream(file.getAbsoluteFile()), "UTF-8"));
+			try (BufferedReader br = new BufferedReader(
+					new InputStreamReader(new FileInputStream(file.getAbsoluteFile()), "UTF-8"))) {
 				String line;
 				StringBuilder targetString = new StringBuilder();
 				while ((line = br.readLine()) != null) {

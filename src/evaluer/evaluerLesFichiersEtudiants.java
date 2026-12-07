@@ -8,16 +8,26 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.text.ParseException;
+import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import javax.swing.JEditorPane;
+import javax.swing.SwingUtilities;
 import javax.xml.datatype.DatatypeConstants;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.Duration;
@@ -29,12 +39,16 @@ import AnalyseCalc.Classeur2;
 import calc.Student;
 import calc.commandes;
 import calcul.calculIntervalleBaremeABCDE;
+import calcul.calculNotesProgression;
 import calcul.enumerations;
 import calcul.enumerations.typeFichier;
+import calcul.formatDateWriter;
 import fenetres.baliseStyle;
 import outils.feedback2;
+import outils.feedback2.TypeAvertissement;
 import xml.EnsembleFichiers;
 import xml.LecturesDossiers;
+import xml.Zip;
 import xml.creerNodeEvaluationEtudiant;
 import xml.node;
 import xml.transformeXLMtoNode;
@@ -60,6 +74,8 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 	
 	@Override
 	public synchronized void run() {
+		boolean zipperFeedbacks = commandes.zipfeedback;
+		Path dossierFeedbacks = Paths.get(commandes.path);
 		
 		commandes.message = new StringBuilder();
 		commandes.message.append(baliseStyle.balise());
@@ -73,11 +89,6 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			commandes.message.append("<p>progression=" + String.valueOf(commandes.analyse_progression) + "<p>");
 			calculIntervalleBaremeABCDE C = new calculIntervalleBaremeABCDE(commandes.analyse_progression);
 			commandes.message.append("<p>" + C.getMessageLigne() +"</p>");
-			commandes.message.append("<br>");
-		}
-		
-		if(commandes.zipfeedback) {
-			commandes.message.append("<p>Les feedbacks sont dans une archive ou des archives ZIP dans le dossier contenant les fichiers des étudiants.</p>");	
 			commandes.message.append("<br>");
 		}
 		
@@ -127,7 +138,13 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		
 		int nbClasseur = EnsembleFichiers.getListeContentTableur().size();
 		boolean verifierCorrespondances = commandes.verifHisto2;
+		boolean comparerHistoriques = commandes.verifHisto || verifierCorrespondances;
+		boolean verifierDates = commandes.analyse_controleDateModificationMini;
+		Instant debutControle = verifierDates ? commandes.analyse_modificationDateMini : null;
+		int dureeEvaluation = commandes.controleDureeEvaluation ? commandes.dureeEvaluationMinutes : 0;
 		boolean[] historiquesDisponibles = new boolean[nbClasseur];
+		String[] datesAnterieures = new String[nbClasseur];
+		verificationHistorique comparaisonHistorique = null;
 		String NbFichiers = String.valueOf(nbClasseur);
 		commandes.analyse_Nbre_Fichier_Student = nbClasseur;
 		commandes.message.append("<br>");
@@ -138,42 +155,38 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		//***************************************
 		//** -verif ou -use file.xml -verifcsv **
 		//***************************************
-		if(commandes.verifHisto || verifierCorrespondances) {
-			node verification = new node();
-			verification.setNameNode("verification");
-			LecturesDossiers.getEC();
-			verification.getAttributs().put("nombre_fichier", String.valueOf(EnsembleFichiers.getListeFichierods().size()));
+		node verification = new node("verification");
+		if (comparerHistoriques || debutControle != null) {
+			verification.addAttribut("nombre_fichier", String.valueOf(nbClasseur));
 			for(int i = 0 ; i < nbClasseur ; i++) {
-				txt.setText("\nChargement de l'historique du fichier n° " + String.valueOf(i) +" par comparaison avec les "+ String.valueOf(nbClasseur-1) + " autres fichiers");
-								
-				new transformeXLMtoNode(EnsembleFichiers.getListeContentTableur().get(i),false,null);//Run.XMLContent(a.getLectDossiers().getEC().getListeContentWriter().get(i));
-				node nod = transformeXLMtoNode.getNodeRoot();
-				
-				new transformeXLMtoNode(EnsembleFichiers.getListeHistoriqueTableur().get(i),false,null);//Run.XMLContent(a.getLectDossiers().getEC().getListeContentWriter().get(i));
+				txt.setText("Lecture de l’historique du fichier " + (i + 1) + " / " + nbClasseur);
+				new transformeXLMtoNode(EnsembleFichiers.getListeHistoriqueTableur().get(i), false, null);
 				node nodHisto = transformeXLMtoNode.getNodeRoot();
-				
-				node nodStudent = Student.LectureFichierEtudiantPourVerification(nod,nodHisto,i);
-				historiquesDisponibles[i] = nodHisto.retourneAllEnfants("table:tracked-changes")
-						.stream().anyMatch(node::isHasEnfant);
-				verification.addEnfant(nodStudent);
+
+				if (debutControle != null) datesAnterieures[i] = dateModificationAnterieure(nodHisto, debutControle);
+				if (comparerHistoriques) {
+					new transformeXLMtoNode(EnsembleFichiers.getListeContentTableur().get(i), false, null);
+					node nod = transformeXLMtoNode.getNodeRoot();
+					node nodStudent = Student.LectureFichierEtudiantPourVerification(nod, nodHisto, i);
+					historiquesDisponibles[i] = nodHisto.retourneAllEnfants("table:tracked-changes")
+							.stream().anyMatch(node::isHasEnfant);
+					verification.addEnfant(nodStudent);
+				}
 			}
-			
-//			verification.saveNodeEnXMLinNewFile("histo", commandes.pathApp);
-			
-			//a.ecritureNodeEnXML(verification, "VerificationHistorique","",false); //écriture du node de l'étudiant
+		}
+
+		if (comparerHistoriques) {
 			txt.setText("\nRecherche des concordances temporelles et d'auteur dans l'historique des modifications des " + nbClasseur + " fichiers."
 					+ "\nPatientez, cela peut prendre quelques secondes ou minutes.");
 			
 			//********************************
 			//** Ecriture du node verif.xml **
-			try {
-				node verif = new verificationHistorique(verification,txt).getVerif();
-				verif.saveNodeEnXMLinNewFile("Verif", commandes.pathApp);
-			} catch (ParseException | CloneNotSupportedException e) {
-				e.printStackTrace();
-			} //écriture du node de vérification
+			comparaisonHistorique = new verificationHistorique(verification, txt);
+			boolean rapportEnregistre = comparaisonHistorique.getVerif().saveNodeEnXMLinNewFile("Verif", commandes.pathApp);
 			commandes.message.append("<br>");
-			commandes.message.append("<hr><h1> *** Ecriture du fichier Verif.xml dans le dossier d'analyse *** </h1><hr>");
+			commandes.message.append(rapportEnregistre
+					? "<hr><h1> *** Ecriture du fichier Verif.xml dans le dossier d'analyse *** </h1><hr>"
+					: "<p>Impossible d'enregistrer le rapport Verif.xml.</p>");
 			commandes.message.append("<br>");
 			if(!commandes.analyse) {
 				//** bye bye analyseWriter
@@ -225,15 +238,24 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 				
 				if(commandes.analyse) {
 					creerNodeEvaluationEtudiant ana = new creerNodeEvaluationEtudiant(nomEtudiant, i);
-					signalerMetadonnees(nod, EnsembleFichiers.contientMetaXml(i), ana);
+					signalerMetadonnees(nod, EnsembleFichiers.contientMetaXml(i), ana, dureeEvaluation);
+					if (datesAnterieures[i] != null) {
+						ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_MODIFICATION_ANTERIEURE, datesAnterieures[i]);
+					}
 					if (borduresRepetees) {
 						ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_BORDURES_REPETEES, "true");
+					}
+					if (comparaisonHistorique != null) {
+						String noms = comparaisonHistorique.nomsDesCorrespondances(i);
+						if (!noms.isBlank()) {
+							ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_CORRESPONDANCES_HISTORIQUE, noms);
+						}
 					}
 					new evaluerNodesClasseurStudent(ana, nodStudent);
 					ana.calculResultatDuNode();
 					analyses.add(ana);
 					if (verifierCorrespondances) {
-						ajouterCopiePourComparaison(copiesParMetadonnees, nod, historiquesDisponibles[i], ana);
+						ajouterCopiePourComparaison(copiesParMetadonnees, historiquesDisponibles[i], ana);
 					}
 				}
 				
@@ -249,47 +271,158 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			if (Boolean.parseBoolean(analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
 				analyse.calculResultatDuNode();
 			}
-			String csv = analyse.retourneFirstEnfant("csv").getContenu(0);
+			String csv = analyse.retourneFirstEnfant("csv").lireTexteXML();
 			fichierCSV.append(csv).append('\n');
 			commandes.tousLesResultats.addEnfant(analyse);
 			txt.setText("------------------------------\n" + csv + "\n" + txt.getText());
-
-			int index = Integer.parseInt(analyse.getAttributs().get("indexFichier"));
-			String nomFichier = EnsembleFichiers.getListeFichierods().get(index)
-					.replaceAll("<root>", "").replaceAll("</root>", "").replaceAll(".ods", "");
-			String nomFeedback = EnsembleFichiers.getListeNomFichierFeedBack().get(index) + "_" + nomFichier;
-			try {
-				feedback2.generateFeedbackHtml(analyse, Paths.get(commandes.path, nomFeedback + ".html"));
-			} catch (IOException e) {
-				e.printStackTrace();
-			}
 		}
 		commandes.tousLesResultats.saveNodeEnXMLinNewFile("ana.xml", commandes.pathApp);
-		
-		//***********************************************************************
-		//** Exportation au format CSV  si -csv file.csv ou -verifcsv file.csv **
-		//***********************************************************************
-		if(commandes.ecritNoteCSV && commandes.fourniCSV) {
+
+		// Exportation au format CSV avec les identifiants des étudiants
+		if (commandes.ecritNoteCSV && commandes.fourniCSV) {
 			try {
-				ecritureCSV(commandes.tousLesResultats,commandes.nodeCSV, commandes.sujet.retourneFirstEnfantsByName("setting"));
+				ecritureCSV(commandes.tousLesResultats, commandes.nodeCSV, commandes.sujet.retourneFirstEnfantsByName("setting"));
 			} catch (IOException e) {
 				e.printStackTrace();
 			}
-			//a.ecritureNodeEnXML(ensembleanalyse, "ensembleAnalyse"); //écriture du node de l'étudiant
 		}
-		
-		
-		
-		txt.setText("** FIN**\n" + txt.getText());	
 		saveCSV(commandes.pathApp, fichierCSV);
+
+		Map<TypeAvertissement, Integer> nombreMessages = new EnumMap<>(TypeAvertissement.class);
+		Set<String> etudiantsAvecMessages = new HashSet<>();
+		String bilanArchive = "";
+		try {
+			if (zipperFeedbacks && analyses.isEmpty()) {
+				bilanArchive = "Aucun feedback à archiver.\n\n";
+			} else if (zipperFeedbacks) {
+				Path archive = Zip.creerArchiveFeedbacks(dossierFeedbacks,
+						zip -> genererFeedbacks(analyses, dossierFeedbacks, zip, nombreMessages, etudiantsAvecMessages));
+				bilanArchive = "Archive des feedbacks = " + archive.getFileName() + " (" + analyses.size() + " feedbacks)\n\n";
+			} else {
+				genererFeedbacks(analyses, dossierFeedbacks, null, nombreMessages, etudiantsAvecMessages);
+			}
+		} catch (IOException e) {
+			nombreMessages.clear();
+			etudiantsAvecMessages.clear();
+			bilanArchive = "Impossible de créer l’archive des feedbacks. " + e.getMessage() + "\n\n";
+		}
+
+		String controleDates = verifierDates && debutControle == null
+				? "Contrôle des dates non effectué : la date de début est absente ou invalide.\n" : "";
+		String finEvaluation = "** FIN**\n\n" + bilanDesNotes(analyses) + "\n"
+				+ bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages) + "\n" + controleDates + bilanArchive;
+		SwingUtilities.invokeLater(() -> {
+			txt.setText(finEvaluation + txt.getText());
+			txt.setCaretPosition(0);
+		});
 	}// Run
 
+	private static void genererFeedbacks(List<creerNodeEvaluationEtudiant> analyses, Path dossierFeedbacks,
+			ZipOutputStream zip, Map<TypeAvertissement, Integer> nombreMessages, Set<String> etudiantsAvecMessages)
+			throws IOException {
+		Set<Path> feedbacksGeneres = new HashSet<>();
+		for (creerNodeEvaluationEtudiant analyse : analyses) {
+			int index = Integer.parseInt(analyse.getAttributs().get("indexFichier"));
+			String nomFichier = EnsembleFichiers.getListeFichierods().get(index)
+					.replace("<root>", "").replace("</root>", "").replaceFirst("\\.ods$", "");
+			String dossierEtudiant = EnsembleFichiers.getListeNomFichierFeedBack().get(index);
+			String nomFeedback = dossierEtudiant + "_" + nomFichier;
+			Path cheminFeedback = dossierFeedbacks.resolve(nomFeedback + ".html");
+			for (int numero = 1; feedbacksGeneres.contains(cheminFeedback); numero++) {
+				cheminFeedback = dossierFeedbacks.resolve(nomFeedback + "(" + numero + ").html");
+			}
+			try {
+				Set<TypeAvertissement> avertissements;
+				if (zip == null) {
+					avertissements = feedback2.genererFeedbackAvecAvertissements(analyse, cheminFeedback);
+				} else {
+					feedback2.FeedbackHtml feedback = feedback2.preparerFeedback(analyse);
+					zip.putNextEntry(new ZipEntry(cheminFeedback.getFileName().toString()));
+					zip.write(feedback.html().getBytes(StandardCharsets.UTF_8));
+					zip.closeEntry();
+					avertissements = feedback.avertissements();
+				}
+				feedbacksGeneres.add(cheminFeedback);
+				if (!avertissements.isEmpty()) {
+					String etudiant = dossierEtudiant.isEmpty() ? analyse.getAttributs().get("nomEtudiant") : dossierEtudiant;
+					etudiantsAvecMessages.add(etudiant);
+					for (TypeAvertissement avertissement : avertissements) {
+						nombreMessages.merge(avertissement, 1, Integer::sum);
+					}
+				}
+			} catch (IOException e) {
+				if (zip != null) throw e;
+				e.printStackTrace();
+			}
+		}
+	}
+
+	private static String bilanDesNotes(List<creerNodeEvaluationEtudiant> analyses) {
+		double[] notes = analyses.stream()
+				.mapToDouble(analyse -> Double.parseDouble(analyse.getAttributs().get("noteFinale")))
+				.filter(Double::isFinite).sorted().toArray();
+		int nombreNotes = notes.length;
+		if (nombreNotes == 0) return "Bilan des notes\nAucune note calculée.\n";
+
+		double bareme = Double.parseDouble(analyses.get(0).getAttributs().get("bareme"));
+		double seuil = bareme / 2;
+		double moyenne = Arrays.stream(notes).average().orElseThrow();
+		double mediane = notes[nombreNotes / 2];
+		if (nombreNotes % 2 == 0) mediane = (notes[nombreNotes / 2 - 1] + mediane) / 2;
+
+		int sousLeSeuil = 0;
+		int auDessusDuSeuil = 0;
+		for (double note : notes) {
+			if (note < seuil) sousLeSeuil++;
+			else if (note > seuil) auDessusDuSeuil++;
+		}
+
+		NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+		format.setMinimumFractionDigits(2);
+		format.setMaximumFractionDigits(2);
+		String baremeAffiche = format.format(bareme);
+		String seuilAffiche = format.format(seuil);
+		String bilan = """
+				Bilan des notes
+				Moyenne des notes = %s / %s
+				Médiane = %s / %s
+				Note minimale = %s / %s
+				Note maximale = %s / %s
+				Nombre de notes sous %s = %d
+				Nombre de notes au-dessus de %s = %d
+				""".formatted(format.format(moyenne), baremeAffiche, format.format(mediane), baremeAffiche,
+				format.format(notes[0]), baremeAffiche, format.format(notes[nombreNotes - 1]), baremeAffiche,
+				seuilAffiche, sousLeSeuil, seuilAffiche, auDessusDuSeuil);
+		int auSeuil = nombreNotes - sousLeSeuil - auDessusDuSeuil;
+		if (auSeuil > 0) bilan += "Nombre de notes égales à " + seuilAffiche + " = " + auSeuil + "\n";
+		return bilan;
+	}
+
+	private static String bilanDesMessages(int nombreEtudiants, Map<TypeAvertissement, Integer> nombreMessages) {
+		StringBuilder bilan = new StringBuilder("Nombre d’étudiants avec au moins un message sous la note = ")
+				.append(nombreEtudiants).append('\n');
+		for (TypeAvertissement avertissement : TypeAvertissement.values()) {
+			bilan.append("Nombre de messages « ").append(avertissement.libelle()).append(" » = ")
+					.append(nombreMessages.getOrDefault(avertissement, 0)).append('\n');
+		}
+		return bilan.toString();
+	}
+
+	private static String dateModificationAnterieure(node historique, Instant debutControle) {
+		for (node modification : historique.retourneAllEnfants("office:change-info")) {
+			String valeur = valeurMeta(modification, "dc:date");
+			Instant date = formatDateWriter.lireDateHeureODF(valeur);
+			if (date != null && date.isBefore(debutControle)) return valeur;
+		}
+		return null;
+	}
+
 	private static void ajouterCopiePourComparaison(Map<DateEtGenerateur, List<Copie>> groupes,
-			node document, boolean avecHistorique, creerNodeEvaluationEtudiant analyse) {
-		node meta = document.retourneFirstEnfant("office:document-meta");
-		String date = valeurMeta(meta, "meta:creation-date");
-		String generateur = valeurMeta(meta, "meta:generator");
-		String dureeEdition = valeurMeta(meta, "meta:editing-duration");
+			boolean avecHistorique, creerNodeEvaluationEtudiant analyse) {
+		var attributs = analyse.getAttributs();
+		String date = attributs.getOrDefault(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_CREATION, "");
+		String generateur = attributs.getOrDefault(creerNodeEvaluationEtudiant.ATTRIBUT_GENERATEUR, "");
+		String dureeEdition = attributs.getOrDefault(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION, "");
 		if (date.isEmpty() || DATE_CREATION_NULLE.matcher(date).matches() || generateur.isEmpty() || dureeEdition.isEmpty()) return;
 
 		try {
@@ -299,7 +432,8 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			if (duree.getSign() < 0 || total <= 0) return;
 			double bareme = Double.parseDouble(analyse.getAttributs().get("bareme"));
 			double points = Double.parseDouble(analyse.getAttributs().get("pointGagner"));
-			double note = creerNodeEvaluationEtudiant.calculNoteFinale(bareme, points, total, false);
+			double progression = calculNotesProgression.lireCoefficient(attributs.get(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION));
+			double note = creerNodeEvaluationEtudiant.calculNoteFinale(bareme, points, total, progression, false);
 			if (Double.isFinite(note)) {
 				groupes.computeIfAbsent(new DateEtGenerateur(date, generateur), cle -> new ArrayList<>())
 						.add(new Copie(analyse, duree, note, avecHistorique));
@@ -328,7 +462,8 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		}
 	}
 
-	private static void signalerMetadonnees(node document, boolean metaXmlPresent, creerNodeEvaluationEtudiant analyse) {
+	private static void signalerMetadonnees(node document, boolean metaXmlPresent, creerNodeEvaluationEtudiant analyse,
+			int dureeEvaluation) {
 		if (!metaXmlPresent) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_META_XML_ABSENT, "true");
 			return;
@@ -336,14 +471,36 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 
 		node meta = document.retourneFirstEnfant("office:document-meta");
 		String date = valeurMeta(meta, "meta:creation-date");
-		if (date.isEmpty() || DATE_CREATION_NULLE.matcher(date).matches()) {
+		String dureeEdition = valeurMeta(meta, "meta:editing-duration");
+		analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_GENERATEUR, valeurMeta(meta, "meta:generator"));
+		analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION, dureeEdition);
+		analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_NOMBRE_REVISIONS, valeurMeta(meta, "meta:editing-cycles"));
+		analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_CREATION, date);
+		if (DATE_CREATION_NULLE.matcher(date).matches()) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_CREATION_NULLE, "true");
 		}
 		if ("openpyxl".equalsIgnoreCase(valeurMeta(meta, "meta:initial-creator"))) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_CREATEUR_OPENPYXL, "true");
 		}
-		if (dureeEditionCourte(valeurMeta(meta, "meta:editing-duration"))) {
+		if (dureeEditionCourte(dureeEdition)) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION_COURTE, "true");
+		}
+		ajusterProgressionPourDuree(dureeEdition, dureeEvaluation, analyse);
+	}
+
+	private static void ajusterProgressionPourDuree(String dureeEdition, int dureeEvaluation,
+			creerNodeEvaluationEtudiant analyse) {
+		if (dureeEvaluation <= 0 || dureeEdition.isEmpty()) return;
+		try {
+			java.time.Duration depassement = java.time.Duration.parse(dureeEdition).minusMinutes(dureeEvaluation);
+			if (depassement.isNegative() || depassement.isZero()) return;
+			double secondes = depassement.getSeconds() + depassement.getNano() / 1_000_000_000.0;
+			double progression = calculNotesProgression.lireCoefficient(
+					analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION));
+			double progressionAjustee = progression + 0.1 * (secondes / 60);
+			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION_AJUSTEE, Double.toString(progressionAjustee));
+		} catch (DateTimeParseException | ArithmeticException e) {
+			// La durée enregistrée n'est pas exploitable pour ce calcul.
 		}
 	}
 
@@ -436,8 +593,9 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			double bareme = Double.parseDouble(resultat.getAttributs().get("bareme"));
 			double nbrPointTotal = Double.parseDouble(resultat.getAttributs().get("nbrPointTotal"));
 			double pointGagner = Double.parseDouble(resultat.getAttributs().get("pointGagner"));
-			boolean noteNulle = creerNodeEvaluationEtudiant.noteForceeAZero(resultat.getAttributs()::get);
-			double note = creerNodeEvaluationEtudiant.calculNoteFinale(bareme, pointGagner, nbrPointTotal, noteNulle);
+			double progression = calculNotesProgression.lireCoefficient(resultat.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION));
+			double note = creerNodeEvaluationEtudiant.calculNoteFinale(
+					resultat.getAttributs()::get, bareme, pointGagner, nbrPointTotal, progression);
 			
 			//** rechercher les correspondances avec le prénom et le nom de l'étudiant
 			//** correction des noms ayant des " - - " ou "- -" en "--"

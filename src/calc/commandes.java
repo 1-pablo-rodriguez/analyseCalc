@@ -3,7 +3,7 @@ package calc;
 
 import java.io.IOException;
 import java.nio.file.Paths;
-import java.util.Date;
+import java.time.Instant;
 
 import javax.swing.JTree;
 
@@ -167,10 +167,14 @@ public class commandes {
 	public static String analyse_auteur_exclure_historique ="";
 	public static boolean analyse_controleDateModificationMini = false;
 	public static double analyse_notefrom=20;
-	public static Date analyse_modificationDateMini = null;
+	public static Instant analyse_modificationDateMini = null;
 	public static final String ATTRIBUT_DUREE_EDITION_MINIMALE = "dureeEditionMinimale";
 	public static final int DUREE_EDITION_MINIMALE_PAR_DEFAUT = 300;
 	public static int dureeEditionMinimale = DUREE_EDITION_MINIMALE_PAR_DEFAUT;
+	public static final String ATTRIBUT_DUREE_EVALUATION_MINUTES = "dureeEvaluationMinutes";
+	public static final String ATTRIBUT_CONTROLE_DUREE_EVALUATION = "controleDureeEvaluation";
+	public static int dureeEvaluationMinutes = 0;
+	public static boolean controleDureeEvaluation = false;
 	public static int analysis_nbr_Ligne_maxi = 130;
 	public static int NbrColonneMax = 30;
 	
@@ -219,6 +223,8 @@ public class commandes {
 		 analyse_link_help="";
 		 analyse_date="";
 		 setting_historiquePresent=false;
+		 analyse_controleDateModificationMini = false;
+		 analyse_modificationDateMini = null;
 		 analyse_presenceMetaSujet=false;
 		 analyse_controleDateCreation=false;
 		 analyse_controle_Initial_Creator=false;
@@ -226,6 +232,8 @@ public class commandes {
 		 analyse_progression=1;
 		 analyse_bareme=20;
 		 dureeEditionMinimale = DUREE_EDITION_MINIMALE_PAR_DEFAUT;
+		 dureeEvaluationMinutes = 0;
+		 controleDureeEvaluation = false;
 		 analyse_tolerance_characters = 5;
 		 analyse_tolerance_text = 0.79;
 		 analyse_number_match = 2;

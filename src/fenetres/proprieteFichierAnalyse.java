@@ -39,6 +39,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 	private JTextField textFieldProgression;
 	private JTextField textFieldDateCreation;
 	private final JTextField textFieldDureeEditionMinimale;
+	private final JTextField textFieldDureeEvaluation;
+	private final JComboBox<String> comboBoxControleDureeEvaluation;
 	private JTextArea textAreaCommentaire;
 	private JComboBox<String> comboBoxPresenceMetaSujet;
 	private JComboBox<String> comboBoxBaremeABC;
@@ -95,7 +97,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 		setTitle("Propriétés du fichier d'analyse - " + commandes.version + " " + commandes.branch);
 		setIconImage(img.getImage());
 
-		setBounds(0, 0, 1220, 680);
+		setBounds(0, 0, 1220, 730);
 
 		setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 		int screenWidth = (int) java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().getWidth();
@@ -104,7 +106,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 		
 		contentPane = new JPanel();
 		setContentPane(contentPane);
-		contentPane.setLayout(new MigLayout("", "[260px][260px,grow][10,grow 20][2px:12px:24px][260px][260px][10,grow 20]", "[18px][18px][18px][30px][18px][18px][64px:64px:100px][18px][18px][16px:16px:16px][18px][18px][18px][][]"));
+		contentPane.setLayout(new MigLayout("", "[260px][260px,grow][10,grow 20][2px:12px:24px][260px][260px][10,grow 20]", "[18px][18px][18px][30px][18px][18px][64px:64px:100px][18px][18px][16px:16px:16px][18px][18px][18px][][][][][]"));
 
 		
 		lblNewLabel_17 = new JLabel("INFORMATIONS");
@@ -420,18 +422,17 @@ public final class proprieteFichierAnalyse extends JFrame {
 		lblNewLabel_5.setFont(new Font("Tahoma", Font.PLAIN, 12));
 		contentPane.add(lblNewLabel_5, "cell 0 11,alignx left");
 		
-		textFieldProgression = new JTextField();
+		textFieldProgression = new JTextField("1");
 		contentPane.add(textFieldProgression, "cell 1 11,grow");
 		textFieldProgression.setColumns(10);
 		
 		btnAideProgression = new JButton("");
 		btnAideProgression.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				JOptionPane.showMessageDialog(null, "<html>Le coefficient de progression permet de régler la difficulté de l'exercice.<br><br>"
-						+ "Le coefficient de progression d'affiche dans les feedbacks des étudiants.<br><br>"
-						+ "Le coefficient de progression doit être compris entre ]0 et 10[.<br>"
-						+ "  Un coef. inférieur à 1 signifie qu'il est facile d'atteindre la note maximale<br>"
-						+ "  Un coef. supérieur à 1 signifie qu'il est difficile d'atteindre la note maximale.");
+				JOptionPane.showMessageDialog(null, "<html>La note est calculée en élevant la proportion de points gagnés "
+						+ "à la puissance du coefficient, puis en multipliant par le barème.<br>"
+						+ "Un coefficient de 1 donne une progression linéaire.<br>"
+						+ "Le champ accepte les valeurs de 0 à 100.</html>");
 			}
 		});
 		btnAideProgression.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
@@ -464,7 +465,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnVoirBaremeNumeric = new JButton("");
 		btnVoirBaremeNumeric.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				double progression = Double.valueOf(textFieldProgression.getText());
+				if (!verifCoefProgression()) return;
+				double progression = lireProgressionSaisie();
 				double noteFrom = Double.valueOf(textFieldNoteFrom.getText());
 				calculNotesProgression C = new calculNotesProgression(progression,noteFrom);
 				JOptionPane.showMessageDialog(null, C.getMessageHTMLColonne());
@@ -478,7 +480,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnVoirBaremeABC = new JButton("");
 		btnVoirBaremeABC.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				double progression = Double.valueOf(textFieldProgression.getText());
+				if (!verifCoefProgression()) return;
+				double progression = lireProgressionSaisie();
 				calcul.calculIntervalleBaremeABCDE C = new calcul.calculIntervalleBaremeABCDE(progression);
 				JOptionPane.showMessageDialog(null, C.getMessageHTMLColonne());
 			}
@@ -493,6 +496,23 @@ public final class proprieteFichierAnalyse extends JFrame {
 		labelDureeEditionMinimale.setLabelFor(textFieldDureeEditionMinimale);
 		contentPane.add(labelDureeEditionMinimale, "cell 4 15,alignx left");
 		contentPane.add(textFieldDureeEditionMinimale, "cell 5 15,growx");
+
+		JLabel labelDureeEvaluation = new JLabel("Durée de l'évaluation (min)");
+		labelDureeEvaluation.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		textFieldDureeEvaluation = new JTextField(10);
+		textFieldDureeEvaluation.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		labelDureeEvaluation.setLabelFor(textFieldDureeEvaluation);
+		contentPane.add(labelDureeEvaluation, "cell 4 16,alignx left");
+		contentPane.add(textFieldDureeEvaluation, "cell 5 16,growx");
+
+		JLabel labelControleDureeEvaluation = new JLabel("Prendre en compte la durée de l'évaluation");
+		labelControleDureeEvaluation.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		comboBoxControleDureeEvaluation = new JComboBox<String>();
+		comboBoxControleDureeEvaluation.setModel(new DefaultComboBoxModel<String>(new String[] {"False", "True"}));
+		comboBoxControleDureeEvaluation.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		labelControleDureeEvaluation.setLabelFor(comboBoxControleDureeEvaluation);
+		contentPane.add(labelControleDureeEvaluation, "cell 4 17,alignx left");
+		contentPane.add(comboBoxControleDureeEvaluation, "cell 5 17,growx");
 		
 
 		
@@ -503,8 +523,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnNewButton.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				
-				if(verifCoefProgression()&&verifBareme()&&formatDateWriter.isCorrect(textFieldDateCreation.getText())
-						&&VerificationDateDuControle()){
+				if (verifCoefProgression() && verifBareme() && verifierDate(textFieldDateCreation, comboBoxcontroleDateCreation)
+						&& verifierDate(textField_dateModificationMini, comboBoxcontrole_modificationDateMini)) {
 					int dureeMinimale;
 					try {
 						dureeMinimale = Integer.parseInt(textFieldDureeEditionMinimale.getText().strip());
@@ -516,7 +536,22 @@ public final class proprieteFichierAnalyse extends JFrame {
 						textFieldDureeEditionMinimale.requestFocusInWindow();
 						return;
 					}
+					boolean controleDuree = comboBoxControleDureeEvaluation.getSelectedIndex() == 1;
+					String saisieDuree = textFieldDureeEvaluation.getText().strip();
+					int dureeEvaluation;
+					try {
+						dureeEvaluation = !controleDuree && saisieDuree.isEmpty() ? 0 : Integer.parseInt(saisieDuree);
+						if (dureeEvaluation < (controleDuree ? 1 : 0)) throw new NumberFormatException();
+					} catch (NumberFormatException erreur) {
+						JOptionPane.showMessageDialog(proprieteFichierAnalyse.this,
+								"Saisissez une durée d’évaluation en minutes entières. Indiquez au moins une minute si le contrôle est activé.",
+								"Durée de l’évaluation", JOptionPane.WARNING_MESSAGE);
+						textFieldDureeEvaluation.requestFocusInWindow();
+						return;
+					}
 					commandes.sujet.addAttribut(commandes.ATTRIBUT_DUREE_EDITION_MINIMALE, Integer.toString(dureeMinimale));
+					commandes.sujet.addAttribut(commandes.ATTRIBUT_DUREE_EVALUATION_MINUTES, Integer.toString(dureeEvaluation));
+					commandes.sujet.addAttribut(commandes.ATTRIBUT_CONTROLE_DUREE_EVALUATION, Boolean.toString(controleDuree));
 					commandes.sujet.getAttributs().put("titre", textFieldTitre.getText() );
 					commandes.sujet.getAttributs().put("auteur", textFieldAuteur.getText() );
 					commandes.sujet.getAttributs().put("metaSujet", textFieldMetaSujet.getText() );
@@ -524,7 +559,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 					commandes.sujet.getAttributs().put("baremeABC", comboBoxBaremeABC.getSelectedItem().toString() );
 					commandes.sujet.getAttributs().put("notefrom", textFieldNoteFrom.getText() );
 					commandes.sujet.getAttributs().put("bareme", textFieldNoteFrom.getText() );
-					commandes.sujet.getAttributs().put("progression", textFieldProgression.getText() );
+					commandes.sujet.getAttributs().put("progression", Double.toString(lireProgressionSaisie()));
 					commandes.sujet.getAttributs().put("historiquePresent", comboBoxhistoriquePresent.getSelectedItem().toString() );
 					commandes.sujet.getAttributs().put("creationDate", textFieldDateCreation.getText() );
 					commandes.sujet.getAttributs().put("modificationDateMini", textField_dateModificationMini.getText() );
@@ -563,13 +598,13 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnAidecontrole_dateModificationMini.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				JOptionPane.showInternalMessageDialog(null, "<html>Si vous indiquez une date, alors toutes les dates"
-						+ "<br>de modification dans un fichier doivent être postérieures à la date indiquée.<html>");
+						+ "<br>de modification dans un fichier doivent être égales ou postérieures à la date indiquée.</html>");
 			}
 		});
 		btnAidecontrole_dateModificationMini.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
 		contentPane.add(btnAidecontrole_dateModificationMini, "cell 6 13,aligny top");
 		
-		lblNewLabel_15 = new JLabel("<html>La date des modifications doit être postérieures à la date du début du contrôle.</html>");
+		lblNewLabel_15 = new JLabel("<html>Les modifications doivent être effectuées à partir du début du contrôle.</html>");
 		lblNewLabel_15.setFont(new Font("Tahoma", Font.PLAIN, 12));
 		contentPane.add(lblNewLabel_15, "cell 4 14,alignx left");
 		comboBoxcontrole_modificationDateMini = new JComboBox<String>();
@@ -579,8 +614,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnAidecontrole_dateModificationMini = new JButton("");
 		btnAidecontrole_dateModificationMini.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				JOptionPane.showInternalMessageDialog(null, "<html>Si vrai, alors les dates"
-						+ "des modifications dans un fichier<br>doivent être postérieures à la date indiquée.<html>");
+				JOptionPane.showInternalMessageDialog(null, "<html>Si ce contrôle est activé, une modification enregistrée"
+						+ "<br>avant le début du contrôle entraîne une note de zéro.</html>");
 			}
 		});
 		btnAidecontrole_dateModificationMini.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
@@ -671,21 +706,21 @@ public final class proprieteFichierAnalyse extends JFrame {
 	private boolean verifCoefProgression() {
 		double progression;
 		try {
-			progression = Double.valueOf(textFieldProgression.getText());
-		}catch (Exception e) {
+			progression = lireProgressionSaisie();
+		}catch (NumberFormatException e) {
 			JOptionPane.showMessageDialog(null, "Le coef. de progression doit être une valeur numérique.");
 			return false;
 		}
-		if(progression<0) {
-			JOptionPane.showMessageDialog(null, "Le coef. de progression doit être positif.");
-			return false;
-		}
-		if(progression>100) {
-			JOptionPane.showMessageDialog(null, "Le coef. de progression doit être inférieur strictement à 10.");
+		if (!Double.isFinite(progression) || progression < 0 || progression > 100) {
+			JOptionPane.showMessageDialog(null, "Le coefficient de progression doit être compris entre 0 et 100.");
 			return false;
 		}
 		
 		return true;
+	}
+
+	private double lireProgressionSaisie() {
+		return Double.parseDouble(textFieldProgression.getText().strip().replace(',', '.'));
 	}
 	
 	/**
@@ -722,20 +757,9 @@ public final class proprieteFichierAnalyse extends JFrame {
         return instance;
     }
 	
-	/**
-	 * Vérification de l'ensemble textField_dateModificationMini et comboBoxcontrole_modificationDateMini.</br>
-	 * La date de début de contrôle.</br>
-	 * @return
-	 */
-	private boolean VerificationDateDuControle() {
-		if(textField_dateModificationMini.getText().isBlank() && comboBoxcontrole_modificationDateMini.getSelectedItem().equals("false")) {
-			return true;
-		}
-		if(formatDateWriter.isCorrect(textField_dateModificationMini.getText())){
-			return true;
-		}
-		JOptionPane.showMessageDialog(null, "La date du début du contrôle n'est pas correcte.");
-		return false;
+	private boolean verifierDate(JTextField champ, JComboBox<String> controle) {
+		String date = champ.getText();
+		return (date.isBlank() && "false".equals(controle.getSelectedItem())) || formatDateWriter.isCorrect(date);
 	}
 	
 	/**
@@ -743,6 +767,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 	 */
 	public void actualise() {
 		textFieldDureeEditionMinimale.setText(Integer.toString(commandes.dureeEditionMinimale));
+		textFieldDureeEvaluation.setText(commandes.dureeEvaluationMinutes > 0 ? Integer.toString(commandes.dureeEvaluationMinutes) : "");
+		comboBoxControleDureeEvaluation.setSelectedIndex(commandes.controleDureeEvaluation ? 1 : 0);
 		if(commandes.sujet.getAttributs().get("titre")!=null){
 			textFieldTitre.setText(commandes.sujet.getAttributs().get("titre"));
 		}else {
@@ -766,7 +792,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 		if(commandes.sujet.getAttributs().get("progression")!=null){
 			textFieldProgression.setText(commandes.sujet.getAttributs().get("progression"));
 		}else {
-			textFieldProgression.setText("");
+			textFieldProgression.setText("1");
 		}
 		if(commandes.sujet.getAttributs().get("creationDate")!=null){
 			textFieldDateCreation.setText(commandes.sujet.getAttributs().get("creationDate"));

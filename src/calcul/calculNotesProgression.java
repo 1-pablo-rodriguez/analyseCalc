@@ -14,9 +14,9 @@ public class calculNotesProgression {
 
 	
 	public calculNotesProgression(Double progression, Double noteFrom) {
-		double Note25pourcent = Math.pow(0.25, progression)*noteFrom ;
-		double Note50pourcent = Math.pow(0.5, progression)*noteFrom ;
-		double Note75pourcent = Math.pow(0.75, progression)*noteFrom ;
+		double Note25pourcent = calculerNote(0.25, progression, noteFrom);
+		double Note50pourcent = calculerNote(0.5, progression, noteFrom);
+		double Note75pourcent = calculerNote(0.75, progression, noteFrom);
 		DecimalFormat f = new DecimalFormat("#00.00");
 		
 		this.messageHTMLColonne = "<html>00% correct → 00.00 / "+ noteFrom + "<br>"
@@ -43,6 +43,20 @@ public class calculNotesProgression {
 				+ "75% correct → "+ f.format(Note75pourcent) + " / "+ noteFrom + "\n"
 				+ "100% correct → "+ f.format(noteFrom) + " / "+ noteFrom + "";
 		
+	}
+
+	public static double calculerNote(double tauxReussite, double progression, double bareme) {
+		return tauxReussite == 0 ? 0.0 : Math.pow(tauxReussite, progression) * bareme;
+	}
+
+	public static double lireCoefficient(String valeur) {
+		if (valeur == null || valeur.isBlank()) return 1.0;
+		try {
+			double coefficient = Double.parseDouble(valeur.strip().replace(',', '.'));
+			return Double.isFinite(coefficient) && coefficient >= 0 ? coefficient : 1.0;
+		} catch (NumberFormatException e) {
+			return 1.0;
+		}
 	}
 
 

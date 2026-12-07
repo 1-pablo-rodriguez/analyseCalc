@@ -355,36 +355,20 @@ public class evaluate extends JFrame {
 		
 
 		chckbxZipfeedback = new JCheckBox("<html><b>Zipper</b> les feedbacks<br>pour les importer dans Moodle.</html>");
-		chckbxZipfeedback.setToolTipText("Cochez si vous voulez placer les feedbacks dans une archive ZIP");
+		chckbxZipfeedback.setToolTipText("Enregistre les feedbacks uniquement dans une archive ZIP, dans le dossier des fichiers évalués.");
 		chckbxZipfeedback.setFont(new Font("Tahoma", Font.PLAIN, 12));
-		lblnozip = new JLabel(new ImageIcon(evaluate.class.getResource("/resources/zipstudent.png")));
+		ImageIcon iconeZip = new ImageIcon(evaluate.class.getResource("/resources/zipstudent.png"));
+		ImageIcon iconeSansZip = new ImageIcon(evaluate.class.getResource("/resources/nozipstudent.png"));
+		lblnozip = new JLabel(commandes.zipfeedback ? iconeZip : iconeSansZip);
 		panelBoutons.add(lblnozip, "cell 0 6");
 		panelBoutons.add(chckbxZipfeedback, "cell 1 6,grow");
 		chckbxZipfeedback.setSelected(commandes.zipfeedback);
-		if(commandes.zipfeedback) {
-			chckbxZipfeedback.setToolTipText("Décochez si vous ne voulez pas placer les feedbacks dans une archive ZIP");
-			chckbxZipfeedback.setText("<html><b>Ne pas zipper</b> les feedbacks<br>pour les importer dans Moodle.</html>");
-			lblnozip.setIcon(new ImageIcon(evaluate.class.getResource("/resources/zipstudent.png")));
-		}else {
-			chckbxZipfeedback.setToolTipText("Cochez si vous voulez placer les feedbacks dans une archive ZIP");
-			chckbxZipfeedback.setText("<html><b>Zipper</b> les feedbacks<br>pour les importer dans Moodle.</html>");
-			lblnozip.setIcon(new ImageIcon(evaluate.class.getResource("/resources/nozipstudent.png")));
-		}
-		chckbxZipfeedback.addChangeListener(new ChangeListener() {
-			public void stateChanged(ChangeEvent e) {
-				if(chckbxZipfeedback.isSelected()) {
-					chckbxZipfeedback.setToolTipText("Décochez si vous ne voulez pas placer les feedbacks dans une archive ZIP");
-					lblnozip.setIcon(new ImageIcon(evaluate.class.getResource("/resources/zipstudent.png")));
-					commandes.zipfeedback=true;
-					chckbxZipfeedback.setText("<html><b>Ne pas zipper</b> les feedbacks<br>pour les importer dans Moodle.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("zipfeedback", "true" );
-				}else {
-					chckbxZipfeedback.setToolTipText("Cochez si vous voulez placer les feedbacks dans une archive ZIP");
-					lblnozip.setIcon(new ImageIcon(evaluate.class.getResource("/resources/nozipstudent.png")));
-					commandes.zipfeedback=false;
-					chckbxZipfeedback.setText("<html><b>Zipper</b> les feedbacks<br>pour les importer dans Moodle.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("zipfeedback", "false" );
-				}
+		chckbxZipfeedback.addItemListener(e -> {
+			commandes.zipfeedback = chckbxZipfeedback.isSelected();
+			lblnozip.setIcon(commandes.zipfeedback ? iconeZip : iconeSansZip);
+			node evaluation = commandes.evaluationChargeEnMemoire;
+			if (evaluation != null) {
+				evaluation.addAttribut("zipfeedback", Boolean.toString(commandes.zipfeedback));
 			}
 		});
 		

@@ -5,6 +5,7 @@ import java.util.Date;
 import java.util.function.Function;
 
 import calc.commandes;
+import calcul.calculNotesProgression;
 import calcul.formatDateWriter;
 
 /**
@@ -21,6 +22,14 @@ public class creerNodeEvaluationEtudiant extends node{
 	public static final String ATTRIBUT_CREATEUR_OPENPYXL = "createurOpenpyxl";
 	public static final String ATTRIBUT_DUREE_EDITION_COURTE = "dureeEditionCourte";
 	public static final String ATTRIBUT_FICHIER_IDENTIQUE = "fichierIdentique";
+	public static final String ATTRIBUT_CORRESPONDANCES_HISTORIQUE = "correspondancesHistorique";
+	public static final String ATTRIBUT_DATE_MODIFICATION_ANTERIEURE = "dateModificationAnterieure";
+	public static final String ATTRIBUT_GENERATEUR = "generateur";
+	public static final String ATTRIBUT_DUREE_EDITION = "dureeEdition";
+	public static final String ATTRIBUT_NOMBRE_REVISIONS = "nombreRevisions";
+	public static final String ATTRIBUT_DATE_CREATION = "dateCreation";
+	public static final String ATTRIBUT_PROGRESSION = "progression";
+	public static final String ATTRIBUT_PROGRESSION_AJUSTEE = "progressionAjustee";
 
 	
 	public creerNodeEvaluationEtudiant() {
@@ -40,6 +49,7 @@ public class creerNodeEvaluationEtudiant extends node{
 		this.attributs.put("nbrPointTotal", "0");
 		this.attributs.put("pointGagner", "0");
 		this.attributs.put("bareme",String.valueOf(commandes.analyse_bareme));
+		this.attributs.put(ATTRIBUT_PROGRESSION, String.valueOf(commandes.analyse_progression));
 		this.attributs.put("baremeABC",String.valueOf(commandes.analyse_baremeABC));
 	}
 	
@@ -58,24 +68,55 @@ public class creerNodeEvaluationEtudiant extends node{
 		}
 		root.getAttributs().put("nbrPointTotal", String.valueOf(total));
 		root.getAttributs().put("pointGagner", String.valueOf(point));
-		boolean noteNulle = noteForceeAZero(root.getAttributs()::get);
 		double bareme = Double.parseDouble(root.getAttributs().getOrDefault("bareme", String.valueOf(commandes.analyse_bareme)));
-		double note = calculNoteFinale(bareme, point, total, noteNulle);
+		double progression = calculNotesProgression.lireCoefficient(root.getAttributs().get(ATTRIBUT_PROGRESSION));
+		double note = calculNoteFinale(root.getAttributs()::get, bareme, point, total, progression);
 		root.addAttribut("noteFinale", String.valueOf(note));
 		notationEtudiant(root, total, point, note);
 	}
 
-	public static double calculNoteFinale(double bareme, double pointsGagnes, double total, boolean noteNulle) {
-		return noteNulle || total == 0 ? 0.0 : bareme * (pointsGagnes / total);
+	public static double calculNoteFinale(double bareme, double pointsGagnes, double total, double progression, boolean noteNulle) {
+		return noteNulle || total == 0 ? 0.0 : calculNotesProgression.calculerNote(pointsGagnes / total, progression, bareme);
 	}
 
-	public static boolean noteForceeAZero(Function<String, String> lireAttribut) {
+	public static double calculNoteFinale(Function<String, String> lireAttribut, double bareme, double pointsGagnes,
+			double total, double progressionInitiale) {
+		boolean noteNulle = noteForceeAZero(lireAttribut, bareme, pointsGagnes, total, progressionInitiale);
+		double progression = progressionAppliquee(lireAttribut.apply(ATTRIBUT_PROGRESSION_AJUSTEE), progressionInitiale);
+		return calculNoteFinale(bareme, pointsGagnes, total, progression, noteNulle);
+	}
+
+	public static double progressionAppliquee(String progressionAjustee, double progressionInitiale) {
+		return progressionAjustee == null || progressionAjustee.isBlank()
+				? progressionInitiale : calculNotesProgression.lireCoefficient(progressionAjustee);
+	}
+
+	public static boolean noteForceeAZero(Function<String, String> lireAttribut, double bareme, double pointsGagnes, double total,
+			double progression) {
+		String correspondances = lireAttribut.apply(ATTRIBUT_CORRESPONDANCES_HISTORIQUE);
+		String dateModificationAnterieure = lireAttribut.apply(ATTRIBUT_DATE_MODIFICATION_ANTERIEURE);
+		return (correspondances != null && !correspondances.isBlank())
+				|| (dateModificationAnterieure != null && !dateModificationAnterieure.isBlank())
+				|| signaleGenerationIA(lireAttribut)
+				|| dureeEditionCourtePenalisee(lireAttribut, bareme, pointsGagnes, total, progression)
+				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_FICHIER_IDENTIQUE));
+	}
+
+	public static boolean dureeEditionCourtePenalisee(Function<String, String> lireAttribut, double bareme,
+			double pointsGagnes, double total, double progression) {
+		if (!Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DUREE_EDITION_COURTE))) return false;
+		if (progression == 1.0 && Double.isFinite(bareme) && bareme > 0 && total > 0) {
+			// Compare les points pour que l'égalité au tiers soit exacte, même avec un barème de 20.
+			return 3 * pointsGagnes >= total;
+		}
+		return calculNoteFinale(bareme, pointsGagnes, total, progression, false) >= bareme / 3;
+	}
+
+	public static boolean signaleGenerationIA(Function<String, String> lireAttribut) {
 		return Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_META_XML_ABSENT))
 				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DATE_CREATION_NULLE))
 				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_BORDURES_REPETEES))
-				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_CREATEUR_OPENPYXL))
-				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DUREE_EDITION_COURTE))
-				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_FICHIER_IDENTIQUE));
+				|| Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_CREATEUR_OPENPYXL));
 	}
 
 	private void notationEtudiant(node root, int total, int point, double noteFinale) {
@@ -84,7 +125,7 @@ public class creerNodeEvaluationEtudiant extends node{
 		double note = commandes.analyse_baremeABC ? 0.0 : noteFinale;
 		double pourcentageReussite = commandes.analyse_baremeABC || total == 0 ? 0.0 : (double) point / total;
 		csv.removeAllContenu();
-		csv.addContenu(root.getAttributs().get("nomEtudiant") + ";" +String.valueOf(note) + ";" + String.valueOf(pourcentageReussite));
+		csv.addContenu(node.echappeTexteXML(root.getAttributs().get("nomEtudiant") + ";" + note + ";" + pourcentageReussite));
 	}
 
 	

@@ -2,9 +2,11 @@ package calcul;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Date;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import javax.swing.JOptionPane;
 
@@ -12,12 +14,19 @@ public class formatDateWriter {
 
 	//** exemple de date correct 2016-01-30T16:52:51
 	public static boolean isCorrect(String date) {
-		Pattern p = Pattern.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$");
-		Matcher m = p.matcher(date);
-		if(m.find()) return true;
+		if (lireDateHeureODF(date) != null) return true;
 		JOptionPane.showMessageDialog(null, "<html>Le format de la date n'est pas correct.<br>"
 				+ "Exemple de format 2019-12-25T15:50:45</html>");
 		return false;
+	}
+
+	public static Instant lireDateHeureODF(String date) {
+		if (date == null || date.isBlank()) return null;
+		try {
+			return DateTimeFormatter.ISO_DATE_TIME.withZone(ZoneId.systemDefault()).parse(date.strip(), Instant::from);
+		} catch (DateTimeParseException e) {
+			return null;
+		}
 	}
 	
 	

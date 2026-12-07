@@ -1,18 +1,50 @@
 package xml;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.zip.ZipOutputStream;
 
 import net.lingala.zip4j.core.ZipFile;
 import net.lingala.zip4j.model.ZipParameters;
 import net.lingala.zip4j.util.Zip4jConstants;
 
 public class Zip {
+
+	@FunctionalInterface
+	public interface EcritureFeedbacks {
+		void ecrire(ZipOutputStream zip) throws IOException;
+	}
+
+	public static Path creerArchiveFeedbacks(Path dossier, EcritureFeedbacks feedbacks) throws IOException {
+		Path temporaire = Files.createTempFile(dossier, "feedbacks-", ".tmp");
+		try {
+			try (ZipOutputStream zip = new ZipOutputStream(
+					new BufferedOutputStream(Files.newOutputStream(temporaire)), StandardCharsets.UTF_8)) {
+				feedbacks.ecrire(zip);
+			}
+
+			// Publie l'archive complète sans remplacer un fichier portant déjà le même nom.
+			for (int numero = 0; ; numero++) {
+				String nom = numero == 0 ? "Feedbacks.zip" : "Feedbacks(" + numero + ").zip";
+				try {
+					return Files.move(temporaire, dossier.resolve(nom));
+				} catch (FileAlreadyExistsException e) {
+					// Essaie le numéro suivant.
+				}
+			}
+		} finally {
+			Files.deleteIfExists(temporaire);
+		}
+	}
 
 	/**
 	 * Ajoute un fichier à partir d'un StringBuilder dans une archive à la volé.<br>

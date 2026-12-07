@@ -40,11 +40,8 @@ public class recupeNodeBaseEvaluations {
 		System.out.println("Début de la récupération de la base.");
 		
 		if(file!=null) {
-			BufferedReader br;
-			try {
-				br = new BufferedReader(
-				        new InputStreamReader(
-				            new FileInputStream(file.getAbsoluteFile()), "UTF-8"));
+			try (BufferedReader br = new BufferedReader(
+					new InputStreamReader(new FileInputStream(file.getAbsoluteFile()), "UTF-8"))) {
 				String line;
 				StringBuilder targetString = new StringBuilder();
 				while ((line = br.readLine()) != null) {
@@ -86,11 +83,8 @@ public class recupeNodeBaseEvaluations {
 			
 		
 		if(file!=null) {
-			BufferedReader br;
-			try {
-				br = new BufferedReader(
-				        new InputStreamReader(
-				            new FileInputStream(file.getAbsoluteFile()), "UTF-8"));
+			try (BufferedReader br = new BufferedReader(
+					new InputStreamReader(new FileInputStream(file.getAbsoluteFile()), "UTF-8"))) {
 				String line;
 				StringBuilder targetString = new StringBuilder();
 				while ((line = br.readLine()) != null) {

@@ -16,6 +16,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,10 +40,10 @@ import javax.swing.table.TableColumnModel;
 
 import baseEvaluation.chargeEvaluation;
 import baseEvaluation.creerNouvelleEvaluation;
+import baseEvaluation.ecritureBaseEvaluation;
 import baseEvaluation.myTableBaseEvaluation;
 import baseEvaluation.recupeNodeBaseEvaluations;
 import baseEvaluation.removeEvaluation;
-import baseEvaluation.trierParDateDecroissanteLaBase;
 import calc.commandes;
 import net.lingala.zip4j.exception.ZipException;
 import net.miginfocom.swing.MigLayout;
@@ -83,6 +84,8 @@ public class baseDonneesEvaluations extends JFrame {    /**
 	private final JButton btnExtraireFileAnalysis = new JButton("<html>Extraire le fichier d'analyse<br>de l'évaluation sélectionnée</html>");
 	private final JButton btnFusionnerBase = new JButton("<html>Importer des évaluations<br>depuis une autre base</html>");
 	private final JButton btnChargerFichierAnalyse = new JButton("<html>Créer une évaluation à <br>partir d'un fichier d'analyse</html>");
+	private final JButton btnMonterEvaluation = new JButton("Monter");
+	private final JButton btnDescendreEvaluation = new JButton("Descendre");
 	private final static JLabel lblCheminVersBase = new JLabel(commandes.PathBaseEvaluations);
 	private final JButton btnArchiveBase = new JButton("<html>Copie de sauvegarde</html>");
 
@@ -223,6 +226,15 @@ public baseDonneesEvaluations() {
 	
 	panelGauche.add(btnRenommeFichierAnalyse, "cell 0 9,growx,aligny top");
 	btnRenommeFichierAnalyse.setForeground(new Color(255, 140, 0));
+
+	JPanel panneauOrdre = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+	btnMonterEvaluation.setIcon(new ImageIcon(baseDonneesEvaluations.class.getResource("/resources/upnodemini.png")));
+	btnMonterEvaluation.setToolTipText("Monter l’évaluation sélectionnée d’une ligne dans la base.");
+	btnDescendreEvaluation.setIcon(new ImageIcon(baseDonneesEvaluations.class.getResource("/resources/downnodemini.png")));
+	btnDescendreEvaluation.setToolTipText("Descendre l’évaluation sélectionnée d’une ligne dans la base.");
+	panneauOrdre.add(btnMonterEvaluation);
+	panneauOrdre.add(btnDescendreEvaluation);
+	panelGauche.add(panneauOrdre, "cell 0 10,growx");
 	
 	
 	btnRenommeFichierAnalyse.setFont(new Font("Tahoma", Font.BOLD, 15));
@@ -247,6 +259,7 @@ public baseDonneesEvaluations() {
 		public void valueChanged(ListSelectionEvent e) {
 			//Ignore extra messages.
             if (e.getValueIsAdjusting()) return;
+			actualiserBoutonsOrdre();
             	lsm = (ListSelectionModel)e.getSource();
             if (lsm.isSelectionEmpty()) {
                 System.out.println("Aucune ligne sélectionnée.");
@@ -256,6 +269,8 @@ public baseDonneesEvaluations() {
             }
 		}
     });
+	model.addTableModelListener(e -> actualiserBoutonsOrdre());
+	actualiserBoutonsOrdre();
     
 	ListenerAction();
     
@@ -283,7 +298,43 @@ public static baseDonneesEvaluations getInstance() {
 }
 
 public static void selectRow(int indexRow) {
-	table.setRowSelectionInterval(indexRow, indexRow);
+	if (indexRow >= 0 && indexRow < table.getRowCount()) {
+		table.setRowSelectionInterval(indexRow, indexRow);
+	}
+}
+
+private void actualiserBoutonsOrdre() {
+	int ligne = table.getSelectedRow();
+	btnMonterEvaluation.setEnabled(ligne > 0);
+	btnDescendreEvaluation.setEnabled(ligne >= 0 && ligne < table.getRowCount() - 1);
+}
+
+private void deplacerEvaluationSelectionnee(int sens) {
+	int ligneSelectionnee = table.getSelectedRow();
+	if (ligneSelectionnee < 0) return;
+	int ligne = table.convertRowIndexToModel(ligneSelectionnee);
+	int destination = ligne + sens;
+	if (destination < 0 || destination >= model.getRowCount()) return;
+
+	try {
+		node selection = model.getEvaluationAffichee(ligne);
+		node voisine = model.getEvaluationAffichee(destination);
+		if (commandes.evaluationsBase == null || commandes.evaluationsBase.getEnfants().size() != model.getRowCount()
+				|| commandes.evaluationsBase.getEnfant(ligne) != selection || commandes.evaluationsBase.getEnfant(destination) != voisine) {
+			throw new IOException("La base affichée a changé. Rechargez-la avant de déplacer une évaluation.");
+		}
+		ecritureBaseEvaluation.echangerEvaluations(ligne, destination, model.getRowCount(), selection, voisine);
+		Collections.swap(commandes.evaluationsBase.getEnfants(), ligne, destination);
+		if (commandes.IndexEvaluationCharger == ligne) commandes.IndexEvaluationCharger = destination;
+		else if (commandes.IndexEvaluationCharger == destination) commandes.IndexEvaluationCharger = ligne;
+		model.addOrUpdate();
+		int nouvelleLigne = table.convertRowIndexToView(destination);
+		selectRow(nouvelleLigne);
+		table.scrollRectToVisible(table.getCellRect(nouvelleLigne, 0, true));
+	} catch (IOException | InvalidPathException e) {
+		JOptionPane.showMessageDialog(this, "Impossible de déplacer l’évaluation.\n" + e.getMessage(),
+				"Déplacement de l’évaluation", JOptionPane.ERROR_MESSAGE);
+	}
 }
 
 private void extraireFichierAnalyseSelectionne() {
@@ -405,6 +456,8 @@ private void ListenerAction() {
 	 * Extrait le fichier d'analyse de l'évaluation.
 	 */
 	btnExtraireFileAnalysis.addActionListener(e -> extraireFichierAnalyseSelectionne());
+	btnMonterEvaluation.addActionListener(e -> deplacerEvaluationSelectionnee(-1));
+	btnDescendreEvaluation.addActionListener(e -> deplacerEvaluationSelectionnee(1));
 
 	/**
 	 * Charger un fichier d'analyse
@@ -439,7 +492,6 @@ private void ListenerAction() {
 		public void actionPerformed(ActionEvent e) {
 			new ChargePathBaseEvaluation(true);
 			if(!ChargePathBaseEvaluation.isErreurLecture()) {
-				new trierParDateDecroissanteLaBase();
 				model.addOrUpdate();
 				table.setModel(model);
 				selectRow(commandes.IndexEvaluationCharger);
@@ -474,7 +526,6 @@ private void ListenerAction() {
 			    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations+"/"+commandes.NameBaseEvaluations);
 			    }
 				model.addOrUpdate();
-				table = new JTable(model);
 			}
 		}
 	});
@@ -486,7 +537,7 @@ private void ListenerAction() {
 		public void actionPerformed(ActionEvent e) {
 			if(Files.isReadable(Paths.get(""))) {
 				commandes.PathBaseEvaluations = Paths.get("").toAbsolutePath().toString();
-				commandes.NameBaseEvaluations = "base_evaluations_analyseWriter.xml";
+				commandes.NameBaseEvaluations = "base_evaluations_analyseCalc.xml";
 				commandes.PathBaseEvaluationDefaut = true;
 				new recupeNodeBaseEvaluations();
 				 if(commandes.PathBaseEvaluationDefaut) {
@@ -495,7 +546,6 @@ private void ListenerAction() {
 			    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations+"/"+commandes.NameBaseEvaluations);
 			    }
 				model.addOrUpdate();
-				table = new JTable(model);
 			}else {
 				JFrame frame = new JFrame();
 				JLabel texte = new JLabel("<html><h1>Problème avec la lecture de la base de données</h1>"
@@ -574,7 +624,6 @@ private void ListenerAction() {
 						}
 					}
 				}
-				new trierParDateDecroissanteLaBase();
 				new recupeNodeBaseEvaluations();			
 				model.addOrUpdate();
 				table.setModel(model);
@@ -672,7 +721,6 @@ private void ListenerAction() {
 					new creerNouvelleEvaluation(evaluation);
 					new recupeNodeBaseEvaluations();
 					model.addOrUpdate();
-					table = new JTable(model);
 				}
 			}
 		}
