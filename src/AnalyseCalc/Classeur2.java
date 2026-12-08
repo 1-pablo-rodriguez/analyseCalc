@@ -3,13 +3,19 @@ package AnalyseCalc;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import AnalyseCalc.Classeur2.feuille.colonne;
 import AnalyseCalc.Classeur2.feuille.formatsConditionnels;
@@ -29,6 +35,10 @@ import xml.transformeXLMtoNode;
  *
  */
 public class Classeur2 {
+	public static final String ATTRIBUT_TAILLE_POLICE_HERITEE = "taillePoliceHeritee";
+	private static final Pattern TAILLE_POLICE = Pattern.compile("([+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))\\s*(pt|pc|in|cm|mm)");
+	private final HashMap<String, node> stylesCellule = new HashMap<>();
+	private String taillePoliceParDefaut;
 	private int NbreFeuille=0;
 	private String Initial_Creator ="";
 	private String auteur ="";
@@ -121,6 +131,15 @@ public class Classeur2 {
 		}
 	
 		
+		// Les styles de cellule et leur valeur par défaut sont communs aux feuilles.
+		for (node style : nod.retourneAllEnfants("style:style")) {
+			if ("table-cell".equals(style.getAttributs().get("style:family"))) {
+				stylesCellule.putIfAbsent(style.getAttributs().get("style:name"), style);
+			}
+		}
+		taillePoliceParDefaut = lireTaillePoliceEnPoints(
+				nod.retourneFirstEnfant("style:default-style", "style:family", "table-cell"));
+
 		//feuilles. A partir des feuilles -> en partie lignes, cellules 
 		ArrayList<node> feuilles = nod.retourneAllEnfants("table:table");
 		NbreFeuille = feuilles.size();
@@ -148,6 +167,38 @@ public class Classeur2 {
 	 */
 	public Classeur2() {
 		
+	}
+
+	private String lireTaillePoliceStyle(String nom) {
+		if (nom == null) return null;
+		Set<String> stylesVisites = new HashSet<>();
+		while (nom != null && stylesVisites.add(nom)) {
+			node style = stylesCellule.get(nom);
+			if (style == null) return null;
+			String taille = lireTaillePoliceEnPoints(style);
+			if (taille != null) return taille;
+			nom = style.getAttributs().get("style:parent-style-name");
+		}
+		return null;
+	}
+
+	private static String lireTaillePoliceEnPoints(node style) {
+		node texte = style == null ? null : style.retourneFirstEnfant("style:text-properties");
+		String taille = texte == null ? null : texte.getAttributs().get("fo:font-size");
+		if (taille == null) return null;
+		Matcher longueur = TAILLE_POLICE.matcher(taille.strip());
+		if (!longueur.matches()) return null;
+
+		BigDecimal valeur = new BigDecimal(longueur.group(1));
+		if (valeur.signum() <= 0) return null;
+		BigDecimal points = switch (longueur.group(2)) {
+			case "pc" -> valeur.multiply(BigDecimal.valueOf(12));
+			case "in" -> valeur.multiply(BigDecimal.valueOf(72));
+			case "cm" -> valeur.multiply(BigDecimal.valueOf(72)).divide(BigDecimal.valueOf(2.54), MathContext.DECIMAL64);
+			case "mm" -> valeur.multiply(BigDecimal.valueOf(72)).divide(BigDecimal.valueOf(25.4), MathContext.DECIMAL64);
+			default -> valeur;
+		};
+		return points.stripTrailingZeros().toPlainString() + "pt";
 	}
 
 	/**
@@ -2233,6 +2284,7 @@ public class Classeur2 {
 		private boolean Menu = true;
 		private boolean FusionLigne = false;
 		private boolean saut = false;
+		private boolean taillePoliceHeritee;
 		private String titre="";
 		
 		private validation val = new validation();
@@ -2446,6 +2498,20 @@ public class Classeur2 {
 			
 			
 			
+			if ("default".equals(propertiesCell.get("FontTaille"))) {
+				String taille = lireTaillePoliceStyle(propertiesCell.get("Style"));
+				if (taille == null && cel.getParent() != null) {
+					taille = lireTaillePoliceStyle(cel.getParent().getAttributs().get("table:default-cell-style-name"));
+				}
+				if (taille == null && col != null) {
+					taille = lireTaillePoliceStyle(col.getPropertiesColumn().get("StyleDefautCell"));
+				}
+				if (taille == null) taille = taillePoliceParDefaut;
+				if (taille != null) {
+					propertiesCell.put("FontTaille", taille);
+					taillePoliceHeritee = true;
+				}
+			}
 			propertiesCell.putIfAbsent("Bordures", outils.outils.BORDURE_ABSENTE);
 
 			// validation de données
@@ -3002,6 +3068,9 @@ public class Classeur2 {
 							+ "\" RefColonne=\"" +  k2.getValue().getRefColonne() + "\" RefColDansClasseur=\"" + k2.getValue().getRefColDansClasseur() + "\">" );				
 					
 					fichier.append("<propertiesCell");
+					if (type == typeFichier.fichier_etudiant && k2.getValue().taillePoliceHeritee) {
+						fichier.append(" ").append(ATTRIBUT_TAILLE_POLICE_HERITEE).append("=\"true\"");
+					}
 
 					for (Entry<String, String> k3 : k2.getValue().getPropertiesCell().entrySet()) {
 					    fichier.append(" ")

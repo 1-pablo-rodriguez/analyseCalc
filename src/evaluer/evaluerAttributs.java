@@ -4,6 +4,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
+import AnalyseCalc.Classeur2;
 import outils.outils;
 import xml.creerNodeEvaluationEtudiant;
 import xml.node;
@@ -196,6 +197,7 @@ public class evaluerAttributs {
 		if (propertiesCell == null) return;
 		ajouterSousTitres(propertiesCell, nAnalyse.retourneLastEnfant("cellule"));
 		node proprietesEtudiant = celluleEtudiant == null ? null : celluleEtudiant.retourneFirstEnfant("propertiesCell");
+		outils comparaison = new outils();
 		for (Map.Entry<String, String> entry : propertiesCell.getAttributs().entrySet()) {
 			String attribut = entry.getKey();
 			if (propertiesCell.isAttributEvaluer(attribut)) {
@@ -206,7 +208,18 @@ public class evaluerAttributs {
 						valeurEtudiant = "#ffffff";
 					}
 				}
-				nAnalyse.retourneLastEnfant("cellule").addEnfant(new outils().Compare("cellule", attribut, entry.getValue(), valeurEtudiant));
+				node resultat = comparaison.Compare("cellule", attribut, entry.getValue(), valeurEtudiant);
+				if ("FontTaille".equals(attribut) && proprietesEtudiant != null
+						&& Boolean.parseBoolean(proprietesEtudiant.getAttributs().get(Classeur2.ATTRIBUT_TAILLE_POLICE_HERITEE))
+						&& !"true".equals(resultat.getAttributs().get("correct"))) {
+					// Les sujets existants peuvent accepter l'ancienne valeur « default ».
+					node resultatCompatible = comparaison.Compare("cellule", attribut, entry.getValue(), "default");
+					if ("true".equals(resultatCompatible.getAttributs().get("correct"))) {
+						resultatCompatible.addAttribut("valeurEtudiant", valeurEtudiant);
+						resultat = resultatCompatible;
+					}
+				}
+				nAnalyse.retourneLastEnfant("cellule").addEnfant(resultat);
 			}
 		}
 	}

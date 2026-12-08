@@ -8,6 +8,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Collator;
 import java.text.DecimalFormat;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -15,8 +16,10 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -66,7 +69,8 @@ public class feedback2 {
     private static final DateTimeFormatter DATE_CREATION = DateTimeFormatter.ofPattern("dd/MM/uuuu 'à' HH:mm:ss[ XXX]");
     private static final String LOGO_RESULTAT = chargerLogoResultat();
 
-    private record InformationsClasseur(String generateur, String dureeEdition, String nombreRevisions, String dateCreation) {}
+    private record InformationsClasseur(String nomFichier, String generateur, String dureeEdition,
+            String nombreRevisions, String dateCreation) {}
 
     public record FeedbackHtml(String html, Set<TypeAvertissement> avertissements) {}
 
@@ -131,6 +135,7 @@ public class feedback2 {
         
 	
     	String nomEtudiant = analyse.getAttribute("nomEtudiant");
+        String titreEvaluation = analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_TITRE_EVALUATION).strip();
         String dateFeedback = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy à HH:mm"));
 
         double bareme = parseDoubleSafe(analyse.getAttribute("bareme"), 0.0);
@@ -170,6 +175,7 @@ public class feedback2 {
                 .toList();
 
         InformationsClasseur informationsClasseur = new InformationsClasseur(
+                analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_NOM_CLASSEUR_REMIS),
                 analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_GENERATEUR),
                 formaterDureeEdition(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION)),
                 analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_NOMBRE_REVISIONS),
@@ -233,6 +239,7 @@ public class feedback2 {
         }
 
         String html = buildHtml(
+                titreEvaluation,
                 nomEtudiant,
                 dateFeedback,
                 df.format(note),
@@ -268,6 +275,7 @@ public class feedback2 {
     }
 
     private static String buildHtml(
+            String titreEvaluation,
             String nomEtudiant,
             String dateFeedback,
             String note,
@@ -293,9 +301,10 @@ public class feedback2 {
                 body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #222; }
                 .card { border: 1px solid #ddd; border-radius: 10px; padding: 16px; margin-bottom: 18px; }
                 .title { font-size: 1.2rem; font-weight: 700; margin: 0 0 10px 0; }
+                .titre-evaluation { margin: 0 0 16px; font-size: clamp(1.4rem, 3vw, 2rem); overflow-wrap: anywhere; }
                 .resultat {
-                  padding: clamp(16px, 3vw, 28px); border-color: #dbe4ed; border-top: 4px solid #235775;
-                  background: #eef7f4; color: #172f42;
+                  padding: clamp(16px, 3vw, 28px); border-color: #b6cce6; border-top: 4px solid #234d80;
+                  background-color: #e3edf9; color: #234d80;
                 }
                 .resultat-entete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
                 .resultat-entete > div { min-width: 0; max-width: 100%; }
@@ -308,38 +317,42 @@ public class feedback2 {
                   display: block; margin-bottom: 4px; color: #4a6070; font-size: .82rem; font-weight: 650;
                 }
                 .resultat-scores { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; margin-top: 18px; }
-                .resultat-note, .resultat-points { padding: 14px 16px; border: 1px solid #e0e8ef; border-radius: 9px; }
-                .resultat-note { background: #e6f0f8; }
-                .resultat-points { background: #f8fbfa; }
+                .resultat-note, .resultat-points { padding: 14px 16px; border: 1px solid #b6cce6; border-radius: 9px; }
+                .resultat-note { background: #f3f7fd; }
+                .resultat-points { background: #f8fbff; }
                 .resultat-chiffres { margin: 0; font-variant-numeric: tabular-nums; }
                 .resultat-bareme { color: #4a6070; font-size: 1rem; }
                 .resultat-progression { margin: 4px 0 0; color: #4a6070; font-size: .8rem; overflow-wrap: anywhere; }
                 .resultat-points .resultat-chiffres { font-size: 1.15rem; font-weight: 650; }
                 .resultat-avertissement { margin: 8px 0 0; border-left: 2px solid #b42318; padding-left: 9px; }
                 .resultat-explication { margin: 12px 0 0; }
+                .classeur-informations { margin-top: 16px; padding-top: 14px; border-top: 1px solid #b6cce6; }
+                .classeur-informations h3 { margin: 0 0 12px; font-size: 1rem; }
                 .classeur-metadonnees {
-                  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 16px 0 0;
-                  padding-top: 14px; border-top: 1px solid #e0e8ef; font-size: .9rem;
+                  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 0;
+                  font-size: .9rem;
                 }
-                .classeur-metadonnees > div:first-child { grid-column: 1 / -1; }
+                .classeur-metadonnees > div:nth-child(-n+2) { grid-column: 1 / -1; }
                 .classeur-metadonnees dt { color: #4a6070; font-weight: 650; }
                 .classeur-metadonnees dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+                .reussite-repere { background-color: #eae2f5; border-color: #cdbce2; color: #493360; }
+                .reussite-repere h2 { color: #624382; }
                 .reperes-liste { margin: 0; }
                 .reperes-liste > div {
                   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
                   align-items: center; gap: 8px 20px; padding: 10px 0;
                 }
-                .reperes-liste > div + div { border-top: 1px solid #e0e8ef; }
+                .reperes-liste > div + div { border-top: 1px solid #cdbce2; }
                 .reperes-liste dt { overflow-wrap: anywhere; }
                 .reperes-liste dd {
                   display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; align-items: center;
                   gap: 12px; margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
                 }
-                .reperes-detail { display: block; font-size: .82rem; color: #4a6070; }
-                .reperes-barre { appearance: none; width: 100%; height: 12px; border-radius: 999px; background: #e6edf2; }
-                .reperes-barre::-webkit-meter-bar { border: 0; border-radius: 999px; background: #e6edf2; }
-                .reperes-barre::-webkit-meter-optimum-value { border-radius: 999px; background: #267573; }
-                .reperes-barre::-moz-meter-bar { border-radius: 999px; background: #267573; }
+                .reperes-detail { display: block; font-size: .82rem; color: #624382; }
+                .reperes-barre { appearance: none; width: 100%; height: 12px; border-radius: 999px; background: #d9c9eb; }
+                .reperes-barre::-webkit-meter-bar { border: 0; border-radius: 999px; background: #d9c9eb; }
+                .reperes-barre::-webkit-meter-optimum-value { border-radius: 999px; background: #624382; }
+                .reperes-barre::-moz-meter-bar { border-radius: 999px; background: #624382; }
                 @media (max-width: 600px) {
                   body { margin: 14px; }
                   .resultat-entete { flex-direction: column; }
@@ -372,6 +385,10 @@ public class feedback2 {
             </head>
             <body>
             """);
+
+        if (!titreEvaluation.isEmpty()) {
+            sb.append("  <h1 class=\"titre-evaluation\">").append(escapeHtml(titreEvaluation)).append("</h1>\n");
+        }
 
         StringBuilder alerteHtml = new StringBuilder();
         for (String avertissement : avertissements) {
@@ -408,14 +425,17 @@ public class feedback2 {
                   </div>
                 </div>
                 <p class="muted resultat-explication">%s</p>
-                <dl class="classeur-metadonnees" aria-label="Informations du classeur">
+                <section class="classeur-informations" aria-labelledby="titre-classeur-remis">
+                  <h3 id="titre-classeur-remis">Informations du classeur remis par l’étudiant</h3>
+                  <dl class="classeur-metadonnees">
             """.formatted(escapeHtml(nomEtudiant), LOGO_RESULTAT, escapeHtml(dateFeedback), escapeHtml(note), escapeHtml(bareme),
                 coefficientHtml, alerteHtml, escapeHtml(pointGagner), escapeHtml(nbrPointTotal), explicationNote));
+        ajouterInformationClasseur(sb, "Fichier remis :", informationsClasseur.nomFichier());
         ajouterInformationClasseur(sb, "Généré par :", informationsClasseur.generateur());
         ajouterInformationClasseur(sb, "Durée d'édition :", informationsClasseur.dureeEdition());
-        ajouterInformationClasseur(sb, "Avec nombre de révision :", informationsClasseur.nombreRevisions());
+        ajouterInformationClasseur(sb, "Nombre de révisions :", informationsClasseur.nombreRevisions());
         ajouterInformationClasseur(sb, "Date de création :", informationsClasseur.dateCreation());
-        sb.append("    </dl>\n  </section>\n");
+        sb.append("      </dl>\n    </section>\n  </section>\n");
         ajouterBilanDesReperes(sb, reperes);
 
         sb.append("""
@@ -483,12 +503,17 @@ public class feedback2 {
 
     private static void ajouterBilanDesReperes(StringBuilder sb, List<BilanRepere> reperes) {
         if (reperes.isEmpty()) return;
+        Collator ordreAlphabetique = Collator.getInstance(Locale.FRANCE);
+        ordreAlphabetique.setStrength(Collator.SECONDARY);
+        List<BilanRepere> reperesTries = reperes.stream()
+                .sorted(Comparator.comparing(BilanRepere::nom, ordreAlphabetique))
+                .toList();
         sb.append("""
-              <section class="card" aria-labelledby="titre-reperes">
+              <section class="card reussite-repere" aria-labelledby="titre-reperes">
                 <h2 class="title" id="titre-reperes">Réussite par repère</h2>
                 <dl class="reperes-liste">
             """);
-        for (BilanRepere repere : reperes) {
+        for (BilanRepere repere : reperesTries) {
             sb.append("      <div><dt>").append(escapeHtml(repere.nom())).append("</dt><dd>")
                     .append("<meter class=\"reperes-barre\" min=\"0\" max=\"").append(repere.total())
                     .append("\" value=\"").append(repere.reussites()).append("\" aria-hidden=\"true\"></meter>")

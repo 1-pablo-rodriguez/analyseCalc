@@ -249,6 +249,9 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 				
 				if(commandes.analyse) {
 					creerNodeEvaluationEtudiant ana = new creerNodeEvaluationEtudiant(nomEtudiant, i);
+					// Le nom du fichier peut contenir des esperluettes littérales.
+					ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_NOM_CLASSEUR_REMIS,
+							nomClasseurRemis(i).replace("&", "&amp;"));
 					signalerMetadonnees(nod, EnsembleFichiers.contientMetaXml(i), ana, dureeEvaluation);
 					if (datesAnterieures[i] != null) {
 						ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_MODIFICATION_ANTERIEURE, datesAnterieures[i]);
@@ -344,14 +347,17 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return null;
 	}
 
+	private static String nomClasseurRemis(int index) {
+		return EnsembleFichiers.getListeFichierods().get(index).replace("<root>", "").replace("</root>", "");
+	}
+
 	private static void genererFeedbacks(List<creerNodeEvaluationEtudiant> analyses, Path dossierFeedbacks,
 			ZipOutputStream zip, Map<TypeAvertissement, Integer> nombreMessages, Set<String> etudiantsAvecMessages)
 			throws IOException {
 		Set<Path> feedbacksGeneres = new HashSet<>();
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
 			int index = Integer.parseInt(analyse.getAttributs().get("indexFichier"));
-			String nomFichier = EnsembleFichiers.getListeFichierods().get(index)
-					.replace("<root>", "").replace("</root>", "").replaceFirst("\\.ods$", "");
+			String nomFichier = nomClasseurRemis(index).replaceFirst("\\.ods$", "");
 			String dossierEtudiant = EnsembleFichiers.getListeNomFichierFeedBack().get(index);
 			String nomFeedback = dossierEtudiant + "_" + nomFichier;
 			Path cheminFeedback = dossierFeedbacks.resolve(nomFeedback + ".html");

@@ -16,6 +16,8 @@ import calcul.formatDateWriter;
  */
 public class creerNodeEvaluationEtudiant extends node{
 
+	public static final String ATTRIBUT_TITRE_EVALUATION = "titreEvaluation";
+	public static final String ATTRIBUT_NOM_CLASSEUR_REMIS = "nomClasseurRemis";
 	public static final String ATTRIBUT_BORDURES_REPETEES = "borduresIdentiquesRepetees";
 	public static final String ATTRIBUT_META_XML_ABSENT = "metaXmlAbsent";
 	public static final String ATTRIBUT_DATE_CREATION_NULLE = "dateCreationNulle";
@@ -41,6 +43,10 @@ public class creerNodeEvaluationEtudiant extends node{
 		this.nameNode="analyse";
 		this.attributs.put("nomEtudiant", nomEtudiant);
 		this.attributs.put("indexFichier", String.valueOf(indexFichier));
+		String titreEvaluation = commandes.analyse_titre;
+		if (titreEvaluation != null && !titreEvaluation.isBlank()) {
+			this.attributs.put(ATTRIBUT_TITRE_EVALUATION, titreEvaluation);
+		}
 		try {
 			this.attributs.put("dateEvaluation", String.valueOf(formatDateWriter.DateLibreOffice(new Date())));
 		} catch (ParseException e) {
@@ -105,11 +111,7 @@ public class creerNodeEvaluationEtudiant extends node{
 	public static boolean dureeEditionCourtePenalisee(Function<String, String> lireAttribut, double bareme,
 			double pointsGagnes, double total, double progression) {
 		if (!Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DUREE_EDITION_COURTE))) return false;
-		if (progression == 1.0 && Double.isFinite(bareme) && bareme > 0 && total > 0) {
-			// Compare les points pour que l'égalité au tiers soit exacte, même avec un barème de 20.
-			return 3 * pointsGagnes >= total;
-		}
-		return calculNoteFinale(bareme, pointsGagnes, total, progression, false) >= bareme / 3;
+		return calculNoteFinale(bareme, pointsGagnes, total, progression, false) > bareme / 4;
 	}
 
 	public static boolean signaleGenerationIA(Function<String, String> lireAttribut) {
