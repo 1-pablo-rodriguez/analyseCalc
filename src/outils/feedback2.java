@@ -1,5 +1,6 @@
 package outils;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -7,20 +8,24 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.text.Collator;
 import java.text.DecimalFormat;
-import java.time.Duration;
+import java.text.DecimalFormatSymbols;
+import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.DoubleUnaryOperator;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -34,6 +39,10 @@ import calc.commandes;
 import calcul.calculNotesProgression;
 
 import outils.StatistiquesReperes.BilanRepere;
+import outils.StatistiquesEvaluation.PlageDureesEdition;
+import outils.StatistiquesEvaluation.PointGain;
+import outils.StatistiquesEvaluation.PointsParSeconde;
+import outils.StatistiquesEvaluation.TrancheNotes;
 import xml.creerNodeEvaluationEtudiant;
 import xml.node;
 
@@ -44,8 +53,8 @@ public class feedback2 {
         MODIFICATION_ANTERIEURE("Une date de modification est antérieure au début de l’évaluation."),
         CORRESPONDANCE_HISTORIQUE("Correspondance retrouvée chez"),
         FICHIER_IDENTIQUE("Existence d'un fichier identique parmi les fichiers remis"),
-        DUREE_EDITION_COURTE("Détection : durée d'édition trop faible (copier coller ou IA)"),
-        GENERATION_IA("Généré par une IA");
+        DUREE_EDITION_COURTE("Usage du copier-coller massif et/ou d’une IA générative."),
+        GENERATION_IA("Généré par une IA.");
 
         private final String libelle;
 
@@ -68,9 +77,11 @@ public class feedback2 {
 
     private static final DateTimeFormatter DATE_CREATION = DateTimeFormatter.ofPattern("dd/MM/uuuu 'à' HH:mm:ss[ XXX]");
     private static final String LOGO_RESULTAT = chargerLogoResultat();
+    private static final byte[] SIGNATURE_PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
 
-    private record InformationsClasseur(String nomFichier, String generateur, String dureeEdition,
-            String nombreRevisions, String dateCreation) {}
+    private record InformationsClasseur(String nomFichier, String generateur, String dateCreation) {}
+
+    private record ProgressionEvaluation(double coefficient, String coefficientAffiche, double bareme) {}
 
     public record FeedbackHtml(String html, Set<TypeAvertissement> avertissements) {}
 
@@ -86,6 +97,10 @@ public class feedback2 {
     }
 
     public static FeedbackHtml preparerFeedback(node anaInit) {
+        return preparerFeedback(anaInit, null);
+    }
+
+    public static FeedbackHtml preparerFeedback(node anaInit, StatistiquesEvaluation statistiquesEvaluation) {
         if (anaInit == null) throw new IllegalArgumentException("anaInit est null");
 
         anaInit.saveNodeEnXMLinNewFile("nAnalyse.xml", commandes.pathApp);
@@ -97,7 +112,7 @@ public class feedback2 {
         }
 
         Element analyse = convertXmlToDomAnalyseElement(anaText);
-        return generateFeedbackFromDomAnalyse(analyse);
+        return generateFeedbackFromDomAnalyse(analyse, statistiquesEvaluation);
     }
 
     private static Element convertXmlToDomAnalyseElement(StringBuilder xmlBuilder) {
@@ -131,7 +146,7 @@ public class feedback2 {
         }
     }
 
-    private static FeedbackHtml generateFeedbackFromDomAnalyse(Element analyse) {
+    private static FeedbackHtml generateFeedbackFromDomAnalyse(Element analyse, StatistiquesEvaluation statistiquesEvaluation) {
         
 	
     	String nomEtudiant = analyse.getAttribute("nomEtudiant");
@@ -159,26 +174,31 @@ public class feedback2 {
             avertissements.add(TypeAvertissement.MODIFICATION_ANTERIEURE);
         }
         String correspondances = analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_CORRESPONDANCES_HISTORIQUE);
+        boolean dureeCourtePenalisee = creerNodeEvaluationEtudiant.dureeEditionCourtePenalisee(
+                analyse::getAttribute, bareme, pointGagner, nbrPointTotal, progressionInitiale);
+        if (dureeCourtePenalisee) {
+            avertissements.add(TypeAvertissement.DUREE_EDITION_COURTE);
+        }
         if (!correspondances.isBlank()) {
             avertissements.add(TypeAvertissement.CORRESPONDANCE_HISTORIQUE);
         } else if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
             avertissements.add(TypeAvertissement.FICHIER_IDENTIQUE);
-        } else if (creerNodeEvaluationEtudiant.dureeEditionCourtePenalisee(
-                analyse::getAttribute, bareme, pointGagner, nbrPointTotal, progressionInitiale)) {
-            avertissements.add(TypeAvertissement.DUREE_EDITION_COURTE);
-        } else if (creerNodeEvaluationEtudiant.signaleGenerationIA(analyse::getAttribute)) {
+        } else if (!dureeCourtePenalisee && creerNodeEvaluationEtudiant.signaleGenerationIA(analyse::getAttribute)) {
             avertissements.add(TypeAvertissement.GENERATION_IA);
         }
+        double vitesseEtudiant = StatistiquesEvaluation.calculerPointsParSeconde(analyse.getAttribute("pointGagner"),
+                analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION));
         List<String> messages = avertissements.stream()
-                .map(type -> type == TypeAvertissement.CORRESPONDANCE_HISTORIQUE
-                        ? type.libelle() + " : " + correspondances : type.libelle())
+                .map(type -> switch (type) {
+                    case CORRESPONDANCE_HISTORIQUE -> type.libelle() + " : " + correspondances;
+                    case DUREE_EDITION_COURTE -> messageDureeEditionCourte(vitesseEtudiant);
+                    default -> type.libelle();
+                })
                 .toList();
 
         InformationsClasseur informationsClasseur = new InformationsClasseur(
                 analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_NOM_CLASSEUR_REMIS),
                 analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_GENERATEUR),
-                formaterDureeEdition(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION)),
-                analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_NOMBRE_REVISIONS),
                 formaterDateCreation(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_CREATION)));
 
         List<Element> elements = new ArrayList<>();
@@ -190,13 +210,14 @@ public class feedback2 {
             for (NiveauTitre niveau : NIVEAUX_TITRES) {
                 String titre = res.getAttribute(niveau.attribut()).strip();
                 if (!titre.isEmpty()) {
-                    rows.add(new ResultatRow(titre, niveau));
+                    rows.add(new ResultatRow(titre, niveau, "titre-feedback-" + (rows.size() + 1), ""));
                 }
             }
             if (node.estNomCommentaire(res.getTagName())) {
                 String texte = res.getTextContent();
-                if (!texte.isBlank()) {
-                    rows.add(new ResultatRow(texte, null));
+                String image = chargerImageCommentaire(res);
+                if (!texte.isBlank() || !image.isEmpty()) {
+                    rows.add(new ResultatRow(texte, null, null, image));
                 }
             }
             if (!"resultat".equals(res.getTagName())) continue;
@@ -244,9 +265,13 @@ public class feedback2 {
                 dateFeedback,
                 df.format(note),
                 df.format(bareme),
+                statistiquesEvaluation,
+                vitesseEtudiant,
+                note == 0,
                 df.format(pointGagner),
                 df.format(nbrPointTotal),
-                commandes.noAfficheProgression ? "" : coefficientAffiche.stripTrailingZeros().toPlainString().replace('.', ','),
+                commandes.noAfficheProgression ? null : new ProgressionEvaluation(progression,
+                        coefficientAffiche.stripTrailingZeros().toPlainString().replace('.', ','), bareme),
                 messages,
                 informationsClasseur,
                 statistiques.bilans(),
@@ -254,6 +279,20 @@ public class feedback2 {
         );
 
         return new FeedbackHtml(html, avertissements);
+    }
+
+    private static String messageDureeEditionCourte(double ratio) {
+        String message = TypeAvertissement.DUREE_EDITION_COURTE.libelle();
+        return Double.isFinite(ratio)
+                ? message + " — Vitesse de gain des points (" + formatPointsParSeconde().format(ratio) + " pt/s)"
+                : message;
+    }
+
+    private static NumberFormat formatPointsParSeconde() {
+        NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+        format.setMinimumFractionDigits(3);
+        format.setMaximumFractionDigits(3);
+        return format;
     }
 
     // Parcours dans l'ordre XML : le titre précède les résultats de ses enfants.
@@ -280,9 +319,12 @@ public class feedback2 {
             String dateFeedback,
             String note,
             String bareme,
+            StatistiquesEvaluation statistiquesEvaluation,
+            double vitesseEtudiant,
+            boolean noteNulle,
             String pointGagner,
             String nbrPointTotal,
-            String progression,
+            ProgressionEvaluation progressionEvaluation,
             List<String> avertissements,
             InformationsClasseur informationsClasseur,
             List<BilanRepere> reperes,
@@ -298,10 +340,63 @@ public class feedback2 {
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <title>Feedback évaluation</title>
               <style>
+                html { scroll-padding-block-start: var(--hauteur-navigation, 7rem); }
                 body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #222; }
+                .navigation-feedback {
+                  position: sticky; inset-block-start: 0; z-index: 4; margin-block-end: 16px;
+                  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem;
+                  padding: .5rem .65rem; background: #a6d9fc; color: #234d80;
+                  border: 1px solid #70b1e6; border-radius: 9px;
+                }
+                .commandes-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+                .commandes-feedback .retour-resultat, .commandes-feedback summary, .taille-texte button {
+                  padding: .4rem .55rem; border: 1px solid #b6cce6; border-radius: 6px; background: #fff;
+                  color: inherit; font: inherit; font-weight: 700; cursor: pointer;
+                }
+                .taille-texte:not([hidden]) { display: flex; gap: .25rem; }
+                .taille-texte button:disabled { opacity: .5; cursor: default; }
+                .menu-titres { position: relative; }
+                .commandes-feedback .menu-titres summary {
+                  display: flex; align-items: center; gap: .55rem; padding-inline: .75rem;
+                  list-style: none; background: #234d80; border-color: #234d80; color: #fff;
+                }
+                .menu-titres summary::-webkit-details-marker { display: none; }
+                .menu-titres summary::after {
+                  content: ""; inline-size: .45em; block-size: .45em; border: solid currentColor;
+                  border-width: 0 2px 2px 0; transform: translateY(-.1em) rotate(45deg);
+                }
+                .menu-titres[open] summary::after { transform: translateY(.1em) rotate(225deg); }
+                .commandes-feedback .menu-titres summary:hover,
+                .commandes-feedback .menu-titres[open] summary { background: #18395f; text-decoration: none; }
+                .menu-titres ul {
+                  position: absolute; inset-block-start: calc(100% + .4rem); inset-inline-end: 0;
+                  transform: translateX(var(--decalage-menu-titres, 0px));
+                  box-sizing: border-box; inline-size: min(26rem, var(--largeur-navigation, calc(100vw - 2rem)));
+                  max-block-size: min(24rem, 55vh); overflow: auto; overscroll-behavior: contain;
+                  margin: 0; padding: .35rem; list-style: none;
+                  background: #fff; border: 1px solid #b6cce6; border-block-start: 3px solid #234d80;
+                  border-radius: 8px; box-shadow: 0 8px 24px #234d8040;
+                }
+                .navigation-feedback a {
+                  display: block; padding: .5rem .65rem; border-radius: 5px;
+                  color: inherit; text-decoration: none; overflow-wrap: anywhere;
+                }
+                .menu-titres li + .titre1 { margin-block-start: .25rem; padding-block-start: .25rem; border-block-start: 1px solid #d6e1ef; }
+                .menu-titres a { min-block-size: 1.35em; }
+                .menu-titres .titre1 a { font-weight: 700; }
+                .menu-titres .titre2 a { padding-inline-start: 1.4rem; }
+                .menu-titres .titre3 a { padding-inline-start: 2.2rem; }
+                .navigation-feedback a:hover, .navigation-feedback a:focus-visible,
+                .taille-texte button:hover:not(:disabled) {
+                  background: #f3f7fd; text-decoration: underline;
+                }
+                @media print {
+                  .navigation-feedback { position: static; padding: 0; border: 0; background: none; color: inherit; }
+                  .commandes-feedback { display: none; }
+                }
                 .card { border: 1px solid #ddd; border-radius: 10px; padding: 16px; margin-bottom: 18px; }
                 .title { font-size: 1.2rem; font-weight: 700; margin: 0 0 10px 0; }
-                .titre-evaluation { margin: 0 0 16px; font-size: clamp(1.4rem, 3vw, 2rem); overflow-wrap: anywhere; }
+                .titre-evaluation { flex: 1 1 16rem; min-width: 0; margin: 0; font-size: 1.4rem; overflow-wrap: anywhere; }
                 .resultat {
                   padding: clamp(16px, 3vw, 28px); border-color: #b6cce6; border-top: 4px solid #234d80;
                   background-color: #e3edf9; color: #234d80;
@@ -321,6 +416,74 @@ public class feedback2 {
                 .resultat-note { background: #f3f7fd; }
                 .resultat-points { background: #f8fbff; }
                 .resultat-chiffres { margin: 0; font-variant-numeric: tabular-nums; }
+                .resultat-note-ligne { position: relative; display: flex; align-items: center; gap: 8px; }
+                .note-information { align-self: stretch; }
+                .note-information summary { display: grid; align-items: center; height: 100%; list-style: none; cursor: pointer; }
+                .note-information summary::-webkit-details-marker { display: none; }
+                .note-information summary span {
+                  display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+                  border: 1px solid currentColor; font-weight: 700;
+                }
+                .note-panneau {
+                  position: absolute; z-index: 2; inset-inline-start: 0; inset-block-start: 100%;
+                  box-sizing: border-box; width: min(100%, 32rem); max-height: 60vh; overflow: auto;
+                  padding: 12px 14px; border: 1px solid #b6cce6; border-radius: 9px;
+                  background: #fff; box-shadow: 0 6px 20px #234d8033; font-size: .9rem;
+                }
+                .note-panneau h3 { margin: 0 0 8px; font-size: 1rem; }
+                .statistiques-panneau dl { margin: 0 0 12px; }
+                .statistiques-panneau dl:last-child { margin-bottom: 0; }
+                .statistiques-panneau dl div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+                .statistiques-panneau dd { margin: 0; text-align: right; white-space: nowrap; }
+                .vitesse-etudiant { margin: 0 0 10px; }
+                .histogramme-notes { margin: 12px 0; }
+                .histogramme-notes figcaption { margin-bottom: 6px; font-size: 1rem; font-weight: 700; }
+                .histogramme-notes figcaption span { display: block; color: #4a6070; font-size: .78rem; font-weight: 400; }
+                .histogramme-tranches {
+                  display: grid; grid-template-columns: repeat(var(--tranches), minmax(0, 1fr));
+                  gap: .15rem; list-style: none; margin: 0; padding: 1rem 0 0;
+                }
+                .histogramme-piste { position: relative; height: 7.5rem; border-bottom: 1px solid #7691ad; }
+                .histogramme-barre {
+                  position: absolute; inset: auto 0 0; height: var(--hauteur-barre); background: #355f91;
+                  border-radius: 3px 3px 0 0;
+                }
+                .histogramme-effectif {
+                  position: absolute; inset: auto 0 var(--hauteur-barre); text-align: center;
+                  font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums;
+                }
+                .histogramme-intervalle {
+                  display: block; margin-top: .2rem; text-align: center; font-size: .78rem; overflow-wrap: anywhere;
+                }
+                .gains-distribution { margin: 8px 0 12px; }
+                .gains-distribution h4 { margin: 0 0 6px; font-size: .9rem; }
+                .gains-distribution figcaption { margin-top: 6px; color: #4a6070; font-size: .8rem; }
+                .gains-distribution figcaption span { display: block; }
+                .gains-point { fill: #234d80; stroke: #fff; stroke-width: .8; }
+                .gains-point:hover { fill: #1a406d; stroke: #123457; }
+                .gains-point-rouge { fill: #b42318; }
+                .gains-point-rouge:hover { fill: #8e1c14; stroke: #8e1c14; }
+                .gains-quartile3-ecart-type { stroke: #52779e; stroke-width: 1.5; stroke-dasharray: 2 3; }
+                .gains-borne { stroke: #624382; stroke-width: 1.5; stroke-dasharray: 5 4; }
+                .gains-duree-minimale { stroke: #28796e; stroke-width: 1.5; stroke-dasharray: 4 3; }
+                .progression-panneau p { margin: 0 0 8px; }
+                .progression-panneau figure { margin: 8px 0; }
+                .progression-graphique, .gains-graphique { display: block; width: 100%; height: auto; }
+                .progression-graphique text, .gains-graphique text { fill: currentColor; font-size: 12px; }
+                .progression-grille, .gains-grille { fill: none; stroke: #b6cce6; }
+                .progression-axes, .gains-axes { fill: none; stroke: #4a6070; }
+                .progression-courbe { fill: none; stroke: #624382; stroke-width: 2.5; }
+                .progression-reference { fill: none; stroke: #4a6070; stroke-width: 1.5; stroke-dasharray: 4 4; }
+                .progression-legende { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; }
+                .progression-legende span::before {
+                  display: inline-block; width: 1.1rem; margin-right: 5px; vertical-align: middle;
+                  border-top: 2px solid #624382; content: "";
+                }
+                .progression-legende .legende-reference::before { border-top: 2px dashed #4a6070; }
+                @media (hover: hover) {
+                  .note-information:hover::details-content { content-visibility: visible; }
+                  .note-information:hover .note-panneau { z-index: 3; }
+                }
                 .resultat-bareme { color: #4a6070; font-size: 1rem; }
                 .resultat-progression { margin: 4px 0 0; color: #4a6070; font-size: .8rem; overflow-wrap: anywhere; }
                 .resultat-points .resultat-chiffres { font-size: 1.15rem; font-weight: 650; }
@@ -373,28 +536,29 @@ public class feedback2 {
                 .note-big { font-size: 2.2rem; font-weight: 800; line-height: 1.1; }
                 .section-title {
                   margin: 28px 0 12px;
-                  font-size: 16pt;
+                  font-size: calc(4rem / 3);
                   color: #000000;
                   font-weight: bold;
                   text-decoration: underline;
                 }
-                .section-subtitle { margin: 20px 0 10px; font-size: 14pt; font-weight: bold; }
-                .section-title-level3 { margin: 16px 0 8px; font-size: 12pt; font-weight: normal; }
+                .section-subtitle { margin: 20px 0 10px; font-size: calc(7rem / 6); font-weight: bold; }
+                .section-title-level3 { margin: 16px 0 8px; font-size: 1rem; font-weight: normal; }
                 .commentaire { white-space: pre-wrap; overflow-wrap: anywhere; }
+                .commentaire-image { display: block; max-width: 100%; height: auto; margin: .6rem 0 1rem; }
+                .commentaire-image-seule { margin-block-end: 2rem; }
               </style>
             </head>
             <body>
             """);
 
-        if (!titreEvaluation.isEmpty()) {
-            sb.append("  <h1 class=\"titre-evaluation\">").append(escapeHtml(titreEvaluation)).append("</h1>\n");
-        }
+        ajouterNavigation(sb, titreEvaluation, rows);
 
         StringBuilder alerteHtml = new StringBuilder();
         for (String avertissement : avertissements) {
             alerteHtml.append("<p class=\"resultat-avertissement\"><strong class=\"ko\">")
                     .append(escapeHtml(avertissement)).append("</strong></p>");
         }
+        String progression = progressionEvaluation == null ? "" : progressionEvaluation.coefficientAffiche();
         String coefficientHtml = progression.isEmpty() ? ""
                 : "<p class=\"resultat-progression\">Coef. progression = " + escapeHtml(progression) + "</p>";
         String explicationNote = avertissements.isEmpty() && !progression.isEmpty()
@@ -404,7 +568,7 @@ public class feedback2 {
               <section class="card resultat" aria-labelledby="titre-resultat">
                 <header class="resultat-entete">
                   <div>
-                    <h2 class="title" id="titre-resultat">Résultat</h2>
+                    <h2 class="title" id="titre-resultat" tabindex="-1">Résultat</h2>
                     <p class="resultat-etudiant"><span class="resultat-libelle">Étudiant</span><strong>%s</strong></p>
                   </div>
                   <div class="resultat-marque">
@@ -415,7 +579,12 @@ public class feedback2 {
                 <div class="resultat-scores">
                   <div class="resultat-note">
                     <span class="resultat-libelle">Note</span>
-                    <p class="resultat-chiffres"><span class="note-big">%s</span> <span class="resultat-bareme">/ %s</span></p>
+                    <div class="resultat-note-ligne">
+                      <p class="resultat-chiffres"><span class="note-big">%s</span> <span class="resultat-bareme">/ %s</span></p>
+                      %s
+                      %s
+                      %s
+                    </div>
                     %s
                     %s
                   </div>
@@ -429,12 +598,14 @@ public class feedback2 {
                   <h3 id="titre-classeur-remis">Informations du classeur remis par l’étudiant</h3>
                   <dl class="classeur-metadonnees">
             """.formatted(escapeHtml(nomEtudiant), LOGO_RESULTAT, escapeHtml(dateFeedback), escapeHtml(note), escapeHtml(bareme),
-                coefficientHtml, alerteHtml, escapeHtml(pointGagner), escapeHtml(nbrPointTotal), explicationNote));
-        ajouterInformationClasseur(sb, "Fichier remis :", informationsClasseur.nomFichier());
-        ajouterInformationClasseur(sb, "Généré par :", informationsClasseur.generateur());
-        ajouterInformationClasseur(sb, "Durée d'édition :", informationsClasseur.dureeEdition());
-        ajouterInformationClasseur(sb, "Nombre de révisions :", informationsClasseur.nombreRevisions());
-        ajouterInformationClasseur(sb, "Date de création :", informationsClasseur.dateCreation());
+                construireStatistiquesEvaluation(statistiquesEvaluation),
+                construireStatistiquesGains(statistiquesEvaluation, vitesseEtudiant, noteNulle),
+                construireAideProgression(progressionEvaluation),
+                coefficientHtml, alerteHtml,
+                escapeHtml(pointGagner), escapeHtml(nbrPointTotal), explicationNote));
+        ajouterInformation(sb, "Fichier remis :", informationsClasseur.nomFichier());
+        ajouterInformation(sb, "Généré par :", informationsClasseur.generateur());
+        ajouterInformation(sb, "Date de création :", informationsClasseur.dateCreation());
         sb.append("      </dl>\n    </section>\n  </section>\n");
         ajouterBilanDesReperes(sb, reperes);
 
@@ -451,10 +622,19 @@ public class feedback2 {
                     tableOuverte = false;
                 }
                 if (r.niveauTitre == null) {
-                    sb.append("<p class=\"commentaire\">").append(escapeHtml(r.texte)).append("</p>\n");
+                    if (!r.imageCommentaire.isEmpty()) {
+                        sb.append("<img class=\"commentaire-image");
+                        if (r.texte.isBlank()) sb.append(" commentaire-image-seule");
+                        sb.append("\" alt=\"Illustration du commentaire\" src=\"data:image/png;base64,")
+                            .append(r.imageCommentaire).append("\">\n");
+                    }
+                    if (!r.texte.isBlank()) {
+                        sb.append("<p class=\"commentaire\">").append(escapeHtml(r.texte)).append("</p>\n");
+                    }
                 } else {
                     String balise = r.niveauTitre.balise();
-                    sb.append('<').append(balise).append(" class=\"").append(r.niveauTitre.classe()).append("\">")
+                    sb.append('<').append(balise).append(" class=\"").append(r.niveauTitre.classe()).append('"')
+                        .append(" id=\"").append(r.ancreTitre).append("\" tabindex=\"-1\">")
                         .append(escapeHtml(r.texte)).append("</").append(balise).append(">\n");
                 }
                 continue;
@@ -501,6 +681,85 @@ public class feedback2 {
         return sb.toString();
     }
 
+    private static void ajouterNavigation(StringBuilder sb, String titreEvaluation, List<ResultatRow> rows) {
+        List<ResultatRow> titres = rows.stream().filter(ligne -> ligne.niveauTitre != null).toList();
+        sb.append("  <header class=\"navigation-feedback\" id=\"navigation-feedback\">\n");
+        if (!titreEvaluation.isEmpty()) {
+            sb.append("    <h1 class=\"titre-evaluation\">").append(escapeHtml(titreEvaluation)).append("</h1>\n");
+        }
+        sb.append("""
+                <nav class="commandes-feedback" aria-label="Navigation du feedback">
+                  <a class="retour-resultat" href="#titre-resultat">Sommaire</a>
+            """);
+        if (!titres.isEmpty()) {
+            sb.append("""
+                      <details id="sommaire-feedback" class="menu-titres">
+                        <summary>Titres</summary>
+                        <ul role="list">
+                """);
+            for (ResultatRow titre : titres) {
+                sb.append("          <li class=\"").append(titre.niveauTitre.attribut()).append("\"><a href=\"#")
+                    .append(titre.ancreTitre).append("\">").append(escapeHtml(titre.texte)).append("</a></li>\n");
+            }
+            sb.append("        </ul>\n      </details>\n");
+        }
+        sb.append("""
+                  <div class="taille-texte" role="group" aria-label="Taille du texte" hidden>
+                    <button type="button" id="texte-plus-petit" aria-label="Diminuer la taille du texte" title="Diminuer la taille du texte">A−</button>
+                    <button type="button" id="texte-plus-grand" aria-label="Augmenter la taille du texte" title="Augmenter la taille du texte">A+</button>
+                  </div>
+                </nav>
+              </header>
+            <script>
+              const sommaire = document.getElementById('sommaire-feedback');
+              if (sommaire) {
+                sommaire.addEventListener('toggle', ajusterDecalage);
+                sommaire.addEventListener('click', event => {
+                  if (event.target.closest('a')) sommaire.open = false;
+                });
+                sommaire.addEventListener('keydown', event => {
+                  if (event.key === 'Escape' && sommaire.open) {
+                    sommaire.open = false;
+                    sommaire.querySelector('summary').focus();
+                  }
+                });
+                document.addEventListener('click', event => {
+                  if (sommaire.open && !sommaire.contains(event.target)) sommaire.open = false;
+                });
+              }
+
+              const racine = document.documentElement;
+              const barre = document.getElementById('navigation-feedback');
+              const plusPetit = document.getElementById('texte-plus-petit');
+              const plusGrand = document.getElementById('texte-plus-grand');
+              let tailleTexte = 100;
+              function ajusterDecalage() {
+                const limites = barre.getBoundingClientRect();
+                racine.style.setProperty('--hauteur-navigation', Math.ceil(limites.height + 8) + 'px');
+                if (!sommaire?.open) return;
+                const liste = sommaire.querySelector('ul');
+                liste.style.setProperty('--largeur-navigation', Math.floor(limites.width - 2) + 'px');
+                const bordDroit = sommaire.getBoundingClientRect().right;
+                const bordGauche = bordDroit - liste.getBoundingClientRect().width;
+                const decalage = Math.max(0, limites.left + 1 - bordGauche);
+                liste.style.setProperty('--decalage-menu-titres', decalage + 'px');
+              }
+              function changerTaille(pas) {
+                tailleTexte = Math.max(80, Math.min(160, tailleTexte + pas));
+                racine.style.fontSize = tailleTexte + '%';
+                plusPetit.disabled = tailleTexte === 80;
+                plusGrand.disabled = tailleTexte === 160;
+                ajusterDecalage();
+              }
+              plusPetit.addEventListener('click', () => changerTaille(-10));
+              plusGrand.addEventListener('click', () => changerTaille(10));
+              plusPetit.parentElement.hidden = false;
+              new ResizeObserver(ajusterDecalage).observe(barre);
+              ajusterDecalage();
+            </script>
+            """);
+    }
+
     private static void ajouterBilanDesReperes(StringBuilder sb, List<BilanRepere> reperes) {
         if (reperes.isEmpty()) return;
         Collator ordreAlphabetique = Collator.getInstance(Locale.FRANCE);
@@ -524,7 +783,267 @@ public class feedback2 {
         sb.append("    </dl>\n  </section>\n");
     }
 
-    private static void ajouterInformationClasseur(StringBuilder sb, String libelle, String valeur) {
+    private static String construireStatistiquesEvaluation(StatistiquesEvaluation statistiques) {
+        if (statistiques == null) return "";
+        StringBuilder panneau = new StringBuilder("""
+                <details class="note-information statistiques-evaluation" name="informations-note">
+                  <summary aria-label="Statistiques de l’ensemble des classeurs remis"><span aria-hidden="true">i</span></summary>
+                  <div class="note-panneau statistiques-panneau" tabindex="0" role="region" aria-labelledby="titre-statistiques-classeurs">
+                    <h3 id="titre-statistiques-classeurs">Statistique sur l’ensemble des classeurs remis par les étudiants</h3>
+                """);
+        var notes = statistiques.notes();
+        if (notes == null) {
+            panneau.append("<p>Aucune note calculée.</p>\n");
+        } else {
+            NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+            format.setMinimumFractionDigits(2);
+            format.setMaximumFractionDigits(2);
+            String surBareme = " / " + format.format(notes.bareme());
+            String demiBareme = NumberFormat.getNumberInstance(Locale.FRANCE).format(notes.bareme() / 2);
+            panneau.append("<dl>\n");
+            ajouterInformation(panneau, "Moyenne", format.format(notes.moyenne()) + surBareme);
+            ajouterInformation(panneau, "Médiane", format.format(notes.mediane()) + surBareme);
+            ajouterInformation(panneau, "Notes sous " + demiBareme, Integer.toString(notes.sousLeDemiBareme()));
+            ajouterInformation(panneau, "Notes au-dessus de " + demiBareme, Integer.toString(notes.auDessusDuDemiBareme()));
+            ajouterInformation(panneau, "Note maximale", format.format(notes.maximum()) + surBareme);
+            ajouterInformation(panneau, "Note minimale", format.format(notes.minimum()) + surBareme);
+            panneau.append("</dl>\n");
+            ajouterHistogrammeNotes(panneau, notes.distribution());
+        }
+        return panneau.append("</div>\n</details>").toString();
+    }
+
+    private static String construireStatistiquesGains(StatistiquesEvaluation statistiques, double vitesseEtudiant, boolean noteNulle) {
+        if (statistiques == null) return "";
+        StringBuilder panneau = new StringBuilder("""
+                <details class="note-information statistiques-gains" name="informations-note">
+                  <summary aria-label="Statistiques des points gagnés par seconde d’édition"><span aria-hidden="true">v</span></summary>
+                  <div class="note-panneau statistiques-panneau" tabindex="0" role="region" aria-labelledby="titre-statistiques-gains">
+                    <h3 id="titre-statistiques-gains">Statistique sur l’ensemble des classeurs remis par les étudiants sur le nombre de points gagnés par seconde d’édition</h3>
+                """);
+        var points = statistiques.pointsParSeconde();
+        NumberFormat format = formatPointsParSeconde();
+        panneau.append("<p class=\"vitesse-etudiant\">Votre vitesse de gain — ");
+        if (Double.isFinite(vitesseEtudiant)) {
+            boolean depasse = points != null && vitesseEtudiant > points.borneHaute();
+            panneau.append("<strong");
+            if (depasse || noteNulle) panneau.append(" class=\"ko\"");
+            else if (points != null) panneau.append(" class=\"ok\"");
+            panneau.append('>').append(format.format(vitesseEtudiant)).append(" pt/s</strong>");
+            if (depasse) panneau.append(" (au-dessus de la borne haute)");
+        } else {
+            panneau.append("Non calculable");
+        }
+        panneau.append("</p>\n");
+        String bilanNotesZero = "Classeurs dont la note a été ramenée à zéro — <strong>"
+                + statistiques.nombreNotesRameneesAZero() + "</strong>";
+        if (points == null) {
+            panneau.append("<p>Aucune durée d’édition exploitable.</p>\n");
+            panneau.append("<p>").append(bilanNotesZero).append("</p>\n");
+        } else {
+            panneau.append("<dl>\n");
+            ajouterInformation(panneau, "Q1", format.format(points.quartile1()) + " pt/s");
+            ajouterInformation(panneau, "Q2 (médiane)", format.format(points.mediane()) + " pt/s");
+            ajouterInformation(panneau, "Q3", format.format(points.quartile3()) + " pt/s");
+            ajouterInformation(panneau, "Moyenne",
+                    Double.isFinite(points.moyenne()) ? format.format(points.moyenne()) + " pt/s" : "Non calculable");
+            ajouterInformation(panneau, "Écart-type", format.format(points.ecartType()) + " pt/s");
+            ajouterInformation(panneau, "Borne haute", format.format(points.borneHaute()) + " pt/s");
+            panneau.append("</dl>\n");
+            ajouterNuageLogarithmiqueDesGains(panneau, points, statistiques.pointsNuage(), statistiques.dureesEditionPenalisees(),
+                    statistiques.gainPourDureeMinimale(), bilanNotesZero);
+        }
+        return panneau.append("</div>\n</details>").toString();
+    }
+
+    private static void ajouterHistogrammeNotes(StringBuilder panneau, List<TrancheNotes> distribution) {
+        int effectifMaximal = distribution.stream().mapToInt(TrancheNotes::effectif).max().orElse(0);
+        if (effectifMaximal == 0) return;
+
+        NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+        format.setMaximumFractionDigits(2);
+        panneau.append("""
+            <figure class="histogramme-notes">
+              <figcaption>Répartition des notes<span>Nombre de classeurs par tranche</span></figcaption>
+            """);
+        panneau.append("<ul class=\"histogramme-tranches\" role=\"list\" style=\"--tranches:")
+            .append(distribution.size()).append("\">\n");
+        for (int i = 0; i < distribution.size(); i++) {
+            TrancheNotes tranche = distribution.get(i);
+            String debut = format.format(tranche.debut());
+            String fin = format.format(tranche.fin());
+            boolean derniereTranche = i == distribution.size() - 1;
+            boolean noteUnique = tranche.debut() == tranche.fin();
+            String intervalle = noteUnique ? debut : debut + "–<wbr>" + (derniereTranche ? "" : "&lt;") + fin;
+            String description = noteUnique ? "Note " + debut
+                    : "De " + debut + " inclus à " + fin + (derniereTranche ? " inclus" : " exclu");
+            String libelleTranche = description + " · " + tranche.effectif()
+                    + (tranche.effectif() == 1 ? " classeur" : " classeurs");
+            panneau.append("""
+                <li aria-label="%s" title="%s">
+                  <div class="histogramme-piste" aria-hidden="true" style="--hauteur-barre:%s%%">
+                    <span class="histogramme-barre"></span><span class="histogramme-effectif">%d</span>
+                  </div>
+                  <span class="histogramme-intervalle" aria-hidden="true">%s</span>
+                </li>
+                """.formatted(libelleTranche, libelleTranche,
+                        100.0 * tranche.effectif() / effectifMaximal, tranche.effectif(), intervalle));
+        }
+        panneau.append("</ul>\n</figure>\n");
+    }
+
+    private static void ajouterNuageLogarithmiqueDesGains(StringBuilder panneau, PointsParSeconde points, List<PointGain> gains,
+            PlageDureesEdition dureesPenalisees, double gainPourDureeMinimale, String bilanNotesZero) {
+        if (gains.isEmpty()) return;
+
+        var gainsPositifs = gains.stream().mapToDouble(PointGain::ratio).filter(gain -> gain > 0).summaryStatistics();
+        boolean afficheGainsPositifs = gainsPositifs.getCount() > 0;
+        boolean afficheZeros = gainsPositifs.getCount() < gains.size();
+        int exposantMinimum = afficheGainsPositifs ? (int) Math.floor(Math.log10(gainsPositifs.getMin())) : 0;
+        int exposantMaximum = afficheGainsPositifs ? (int) Math.ceil(Math.log10(gainsPositifs.getMax())) : 0;
+        int premierExposant = exposantMinimum == exposantMaximum ? exposantMinimum - 1 : exposantMinimum;
+        int dernierExposant = exposantMinimum == exposantMaximum ? exposantMaximum + 1 : exposantMaximum;
+        int amplitude = dernierExposant - premierExposant;
+        int hautGraphique = 16;
+        int basGraphique = 182;
+        int milieuGraphique = (hautGraphique + basGraphique) / 2;
+        int basGainsPositifs = afficheZeros ? basGraphique - 19 : basGraphique;
+        DoubleUnaryOperator ordonnee = gain -> gain == 0 ? basGraphique
+                : basGainsPositifs - (basGainsPositifs - hautGraphique) * ((Math.log10(gain) - premierExposant) / amplitude);
+
+        StringBuilder grille = new StringBuilder();
+        StringBuilder graduations = new StringBuilder();
+        if (afficheGainsPositifs) {
+            int intervalles = Math.min(4, amplitude);
+            for (int i = 0; i <= intervalles; i++) {
+                int exposant = premierExposant + (int) Math.round((double) i * amplitude / intervalles);
+                double y = ordonnee.applyAsDouble(Math.pow(10, exposant));
+                grille.append("M57 ").append(y).append("H322 ");
+                String valeur = exposant >= -3 && exposant <= 3
+                        ? BigDecimal.ONE.scaleByPowerOfTen(exposant).toPlainString().replace('.', ',')
+                        : "10<tspan baseline-shift=\"super\" font-size=\"9\">" + exposant + "</tspan>";
+                graduations.append("<text x=\"51\" y=\"").append(y).append("\">").append(valeur).append("</text>\n");
+            }
+        }
+        if (afficheZeros) graduations.append("<text x=\"51\" y=\"").append(basGraphique).append("\">0</text>\n");
+
+        double borneHaute = points.borneHaute();
+        double minimumRepere = afficheGainsPositifs ? Math.pow(10, premierExposant) : Double.NaN;
+        double maximumRepere = afficheGainsPositifs ? Math.pow(10, dernierExposant) : Double.NaN;
+        String ligneDureeMinimale = tracerRepereDesGains("gains-duree-minimale", gainPourDureeMinimale,
+                minimumRepere, maximumRepere, ordonnee);
+        String ligneQuartile3 = tracerRepereDesGains("gains-quartile3-ecart-type", points.quartile3() + points.ecartType(),
+                minimumRepere, maximumRepere, ordonnee);
+        String ligneBorne = tracerRepereDesGains("gains-borne", borneHaute, minimumRepere, maximumRepere, ordonnee);
+        panneau.append("""
+            <figure class="gains-distribution">
+              <h4>Échelle logarithmique</h4>
+              <svg class="gains-graphique" viewBox="0 0 340 %d" role="img"
+                   aria-label="Points gagnés par seconde d’édition pour %d classeurs sur une échelle logarithmique">
+                <path class="gains-grille" d="%s"/>
+                <path class="gains-axes" d="M57 %dV%dH322"/>
+                %s
+                %s
+                <text x="12" y="%d" transform="rotate(-90 12 %d)" text-anchor="middle">pt/s</text>
+                <g text-anchor="end" dominant-baseline="middle">%s</g>
+                <text x="190" y="%d" text-anchor="middle">Classeurs</text>
+              </svg>
+              <figcaption>
+                %s
+                <span>%s</span>
+              </figcaption>
+            </figure>
+            """.formatted(basGraphique + 29, gains.size(), grille, hautGraphique, basGraphique,
+                ligneDureeMinimale + ligneQuartile3 + ligneBorne, tracerPointsDesGains(gains, borneHaute, ordonnee),
+                milieuGraphique, milieuGraphique, graduations, basGraphique + 23,
+                construirePlageDureesPenalisees(dureesPenalisees), bilanNotesZero));
+    }
+
+    private static String tracerRepereDesGains(String classe, double valeur, double minimum, double maximum,
+            DoubleUnaryOperator ordonnee) {
+        if (!(valeur >= minimum && valeur <= maximum)) return "";
+        double y = ordonnee.applyAsDouble(valeur);
+        return "<line class=\"" + classe + "\" x1=\"57\" x2=\"322\" y1=\"" + y + "\" y2=\"" + y + "\"/>\n";
+    }
+
+    private static String tracerPointsDesGains(List<PointGain> gains, double borneHaute, DoubleUnaryOperator ordonnee) {
+        NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+        NumberFormat formatPetitGain = new DecimalFormat("0.###E0", DecimalFormatSymbols.getInstance(Locale.FRANCE));
+        StringBuilder points = new StringBuilder();
+        for (int i = 0; i < gains.size(); i++) {
+            PointGain gain = gains.get(i);
+            double proportion = gains.size() == 1 ? 0.5 : (double) i / (gains.size() - 1);
+            double x = 57 + 265 * proportion;
+            double y = ordonnee.applyAsDouble(gain.ratio());
+            boolean depasse = gain.ratio() > borneHaute;
+            NumberFormat formatGain = gain.ratio() > 0 && gain.ratio() <= 0.0005 ? formatPetitGain : format;
+            points.append("<circle class=\"gains-point");
+            if (depasse || gain.noteNulle()) points.append(" gains-point-rouge");
+            points.append("\" cx=\"").append(x).append("\" cy=\"").append(y)
+                .append("\" r=\"2.7\"><title>").append(formatGain.format(gain.ratio())).append(" pt/s</title></circle>\n");
+        }
+        return points.toString();
+    }
+
+    private static String construirePlageDureesPenalisees(PlageDureesEdition durees) {
+        if (durees == null) return "";
+        String minimum = StatistiquesEvaluation.formaterDureeEdition(durees.minimum());
+        String plage = durees.minimum().equals(durees.maximum()) ? "<strong>" + minimum + "</strong>"
+                : "de <strong>" + minimum + "</strong> à <strong>"
+                    + StatistiquesEvaluation.formaterDureeEdition(durees.maximum()) + "</strong>";
+        return "<br/><span><strong>Pour information</strong> :</span><br/><span>Les étudiants dont la note a été ramenée à zéro ont une durée d’édition " + plage + ".</span>";
+    }
+
+    private static String construireAideProgression(ProgressionEvaluation progression) {
+        if (progression == null) return "";
+        NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+        format.setMaximumFractionDigits(2);
+        double bareme = progression.bareme();
+        String exemple = format.format(calculNotesProgression.calculerNote(0.5, progression.coefficient(), bareme));
+        boolean coeffLineaire = progression.coefficient() == 1.0;
+        StringBuilder courbe = new StringBuilder();
+        for (int pourcentage = 0; pourcentage <= 100; pourcentage++) {
+            double taux = pourcentage / 100.0;
+            double hauteur = calculNotesProgression.calculerNote(taux, progression.coefficient(), 1.0);
+            courbe.append(46 + taux * 270).append(',').append(112 - hauteur * 100).append(' ');
+        }
+        return """
+                <details class="note-information progression-evaluation" name="informations-note">
+                  <summary aria-label="Coefficient de progression"><span aria-hidden="true">c</span></summary>
+                  <div class="note-panneau progression-panneau" tabindex="0" role="region" aria-label="Coefficient de progression">
+                    <h3>Coefficient de progression</h3>
+                    <p>Le coefficient de progression est déterminé en fonction du temps nécessaire à la réalisation des travaux, de leur degré de complexité ainsi que du niveau de connaissances et de compétences techniques ou culturelles mobilisées.</p>
+                    <p>Pour ce travail, le coefficient appliqué est <strong>%s</strong>.</p>
+                    <figure>
+                      <svg class="progression-graphique" viewBox="0 0 340 152" role="img"
+                           aria-label="Note avant pénalité en fonction du pourcentage de points gagnés">
+                        <path class="progression-grille" d="M46 12H316 M46 62H316 M181 12V112 M316 12V112"/>
+                        <path class="progression-axes" d="M46 12V112H316"/>
+                        %s
+                        <polyline class="progression-courbe" points="%s"/>
+                        <text x="12" y="62" transform="rotate(-90 12 62)" text-anchor="middle">Note</text>
+                        <g text-anchor="end" dominant-baseline="middle">
+                          <text x="40" y="12">%s</text><text x="40" y="62">%s</text><text x="40" y="112">0</text>
+                        </g>
+                        <g text-anchor="middle">
+                          <text x="46" y="128">0 %%</text><text x="181" y="128">50 %%</text><text x="316" y="128">100 %%</text>
+                          <text x="181" y="147">Points gagnés</text>
+                        </g>
+                      </svg>
+                      <figcaption class="progression-legende"><span>Coefficient appliqué</span>%s</figcaption>
+                    </figure>
+                    <p>À 50 %% des points, la note vaut <strong>%s / %s</strong>.</p>
+                    <p><strong>De 1 à 3 :</strong> ce coefficient est utilisé pour les travaux dirigés (en salle ou à la maison) et les évaluations portant sur des exercices déjà pratiqués. Plus le coefficient est élevé, plus il est important de réaliser l'ensemble du travail demandé pour obtenir une bonne note.</p>
+                    <p><strong>De 0 à 1 :</strong> ce coefficient est utilisé lorsque les exercices sont plus difficiles ou que le temps de réalisation est limité. Un coefficient inférieur à 1 valorise davantage le travail réalisé, même si celui-ci est incomplet.</p>
+                  </div>
+                </details>
+                """.formatted(escapeHtml(progression.coefficientAffiche()),
+                coeffLineaire ? "" : "<path class=\"progression-reference\" d=\"M46 112L316 12\"/>", courbe,
+                format.format(bareme), format.format(bareme / 2),
+                coeffLineaire ? "" : "<span class=\"legende-reference\">Coefficient 1</span>", exemple, format.format(bareme));
+    }
+
+    private static void ajouterInformation(StringBuilder sb, String libelle, String valeur) {
         sb.append("      <div><dt>").append(libelle).append("</dt><dd>")
                 .append(escapeHtml(valeur.isBlank() ? "Non renseigné" : valeur))
                 .append("</dd></div>\n");
@@ -542,23 +1061,27 @@ public class feedback2 {
         }
     }
 
-    private static String formaterDureeEdition(String valeur) {
-        if (valeur.isBlank()) return valeur;
-        try {
-            Duration duree = Duration.parse(valeur);
-            if (duree.isNegative()) return valeur;
+    private static String chargerImageCommentaire(Element commentaire) {
+        String chemin = commentaire.getAttribute("image");
+        if (!Boolean.parseBoolean(commentaire.getAttribute("affichageimage")) || chemin.isBlank()) return "";
 
-            List<String> unites = new ArrayList<>();
-            if (duree.toDaysPart() > 0) unites.add(duree.toDaysPart() + " j");
-            if (duree.toHoursPart() > 0) unites.add(duree.toHoursPart() + " h");
-            if (duree.toMinutesPart() > 0) unites.add(duree.toMinutesPart() + " min");
-            if (duree.toSecondsPart() > 0 || duree.getNano() > 0 || unites.isEmpty()) {
-                BigDecimal secondes = BigDecimal.valueOf(duree.toSecondsPart()).add(BigDecimal.valueOf(duree.getNano(), 9));
-                unites.add(secondes.stripTrailingZeros().toPlainString().replace('.', ',') + " s");
+        try {
+            Path fichier = Path.of(chemin);
+            if (!fichier.isAbsolute()) {
+                String dossierAnalyse = commandes.PathFilenameAnalysis;
+                Path dossier = Path.of(dossierAnalyse == null || dossierAnalyse.isBlank() ? commandes.pathApp : dossierAnalyse);
+                fichier = dossier.resolve(fichier);
             }
-            return String.join(" ", unites);
-        } catch (DateTimeParseException e) {
-            return valeur;
+            try (BufferedInputStream flux = new BufferedInputStream(Files.newInputStream(fichier))) {
+                flux.mark(SIGNATURE_PNG.length);
+                if (!Arrays.equals(flux.readNBytes(SIGNATURE_PNG.length), SIGNATURE_PNG)) {
+                    return "";
+                }
+                flux.reset();
+                return Base64.getEncoder().encodeToString(flux.readAllBytes());
+            }
+        } catch (IOException | InvalidPathException | SecurityException ignoree) {
+            return "";
         }
     }
 
@@ -602,6 +1125,8 @@ public class feedback2 {
     private static class ResultatRow {
         final String texte;
         final NiveauTitre niveauTitre;
+        final String ancreTitre;
+        final String imageCommentaire;
         final String nomFeuille;
         final String reference;
         final String correct;
@@ -612,6 +1137,8 @@ public class feedback2 {
         ResultatRow(String nomFeuille, String reference, String correct, String description, String valeurEtudiant, String valeurSujet) {
             this.texte = null;
             this.niveauTitre = null;
+            this.ancreTitre = null;
+            this.imageCommentaire = "";
             this.nomFeuille = nomFeuille;
             this.reference = reference;
             this.correct = correct;
@@ -620,9 +1147,11 @@ public class feedback2 {
             this.valeurSujet = valeurSujet;
         }
 
-        ResultatRow(String texte, NiveauTitre niveauTitre) {
+        ResultatRow(String texte, NiveauTitre niveauTitre, String ancreTitre, String imageCommentaire) {
             this.texte = texte;
             this.niveauTitre = niveauTitre;
+            this.ancreTitre = ancreTitre;
+            this.imageCommentaire = imageCommentaire;
             this.nomFeuille = "";
             this.reference = "";
             this.correct = "";

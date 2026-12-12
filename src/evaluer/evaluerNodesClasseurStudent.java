@@ -1,16 +1,21 @@
 package evaluer;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import calc.commandes;
+import outils.BaremeAttribut;
 import outils.outils;
 import outils.resultatNotationParComparaison;
 import xml.creerNodeEvaluationEtudiant;
 import xml.node;
 
 public class evaluerNodesClasseurStudent {
+	private static final Pattern CARACTERES_NON_ALPHANUMERIQUES = Pattern.compile("[^\\p{L}\\p{N}]+");
 	
 	private creerNodeEvaluationEtudiant nAna ;
 	private node nodeEtudiant = new node();
@@ -19,7 +24,7 @@ public class evaluerNodesClasseurStudent {
 	/**
 	 * Evaluer les fichiers des étudiants.<br>
 	 * Commence par évaluer les feuilles (nodes colonne, lignes puis cellules).<br>
-	 * Puis evalue le node graphic par le nomObjet="nameObject".<br>
+	 * Puis évalue les graphiques en les recherchant par leur titre.<br>
 	 * @param ana
 	 * @param nodStudent
 	 */
@@ -36,9 +41,17 @@ public class evaluerNodesClasseurStudent {
 		node destination = sectionsCommentaires.getOrDefault(sujet, section);
 		if (node.estNomCommentaire(sujet.getNameNode())) {
 			String texte = sujet.lireTexteCommentaire();
-			if (!texte.isBlank()) {
+			String image = sujet.getAttributs().get("image");
+			boolean afficherImage = "communication".equals(sujet.getNameNode())
+					&& Boolean.parseBoolean(sujet.getAttributs().get("affichageimage"))
+					&& image != null && !image.isBlank();
+			if (!texte.isBlank() || afficherImage) {
 				node commentaire = new node("commentaire");
 				commentaire.enregistrerTexteCommentaire(texte);
+				if (afficherImage) {
+					commentaire.addAttribut("image", image);
+					commentaire.addAttribut("affichageimage", "true");
+				}
 				int position = positions.getOrDefault(destination, 0);
 				destination.addEnfant(position, commentaire);
 				positions.put(destination, position + 1);
@@ -107,13 +120,25 @@ public class evaluerNodesClasseurStudent {
 	private void evaluerLesGraphics() {
 		for (node graphicSujet : commandes.sujet.retourneAllEnfants("graphic")) {
 			if(graphicSujet.isEvaluer()) {
-				node graphicEtudiant = trouveLeGraphicEtudiant(graphicSujet.getAttributs().get("nomObjet"),graphicSujet.getAttributs().get("TitreGraphique"), graphicSujet.getAttributs().get("type") );
+				node graphicEtudiant = trouveLeGraphicEtudiant(graphicSujet.getAttributs().get("nomObjet"),
+						graphicSujet.getAttributs().get("TitreGraphique"), graphicSujet.getAttributs().get("type"));
 				node anaGraphic = new node("graphic");
 				sectionsCommentaires.put(graphicSujet, anaGraphic);
 				anaGraphic.getAttributs().put("nomObjet", graphicSujet.getAttributs().get("nomObjet"));
+				String titreSection = graphicSujet.getAttributs().get("titre1");
+				if (titreSection != null && !titreSection.isBlank()) {
+					anaGraphic.addAttribut("titre1", titreSection);
+				}
 				evaluerAttributs.copierSousTitres(graphicSujet, anaGraphic);
 				nAna.addEnfant(anaGraphic);
 				new evaluerAttributs(graphicSujet, graphicEtudiant, nAna, sectionsCommentaires);
+				if (graphicEtudiant == null) {
+					for (node resultat : anaGraphic.retourneAllEnfants("resultat")) {
+						resultat.addAttribut("valeurEtudiant", "Diagramme introuvable");
+						resultat.addAttribut("correct", "false");
+						resultat.addAttribut("point", "0");
+					}
+				}
 				anaGraphic.calculPoints();
 			}
 		}
@@ -212,20 +237,52 @@ public class evaluerNodesClasseurStudent {
 	}
 	
 	/**
-	 * Trouve le graphic de l'étudiant.<br>
-	 * pour trouver le graphic, référence au nom de l'objet, puis titreGraphique, puis type, et enfin n'importe quel graphique.<br>
-	 * @param nomObjet
-	 * @return
+	 * Cherche le diagramme par son titre, puis par son nom d'objet et par son type.
 	 */
-	private node trouveLeGraphicEtudiant(String nomObjet, String TitreGraphic, String type) {
-		if(TitreGraphic.indexOf("‽")!=-1) TitreGraphic = TitreGraphic.substring(0, TitreGraphic.indexOf("‽"));
-		if(type.indexOf("‽")!=-1) type = type.substring(0, type.indexOf("‽"));
-		
-		node graph = nodeEtudiant.retourneFirstEnfant("graphic", "nomObjet", nomObjet);
-		if(graph==null) graph = nodeEtudiant.retourneFirstEnfant("graphic", "TitreGraphique", TitreGraphic);
-		if(graph==null) graph = nodeEtudiant.retourneFirstEnfant("graphic", "type", type);
-		if(graph==null) graph = nodeEtudiant.retourneFirstEnfant("graphic");
-		return graph;
+	private node trouveLeGraphicEtudiant(String nomObjet, String titreAvecBareme, String typeAvecBareme) {
+		String titre = BaremeAttribut.lire(titreAvecBareme).valeur();
+		String type = BaremeAttribut.lire(typeAvecBareme).valeur();
+
+		node graphique = null;
+		if (titre != null && !titre.isBlank()) {
+			if (nomObjet != null) {
+				graphique = nodeEtudiant.retourneFirstEnfant("graphic", "TitreGraphique", titre, "nomObjet", nomObjet);
+			}
+			if (graphique == null) {
+				graphique = nodeEtudiant.retourneFirstEnfant("graphic", "TitreGraphique", titre);
+			}
+			if (graphique == null) {
+				graphique = trouveGraphiqueParTitreNormalise(titre, nomObjet);
+			}
+		}
+		if (graphique == null && nomObjet != null) {
+			graphique = nodeEtudiant.retourneFirstEnfant("graphic", "nomObjet", nomObjet);
+		}
+		if (graphique == null && type != null && !type.isBlank()) {
+			graphique = nodeEtudiant.retourneFirstEnfant("graphic", "type", type);
+		}
+		return graphique != null ? graphique : nodeEtudiant.retourneFirstEnfant("graphic");
+	}
+
+	private node trouveGraphiqueParTitreNormalise(String titre, String nomObjet) {
+		String titreNormalise = normaliserTitreGraphique(titre);
+		if (titreNormalise.isEmpty()) return null;
+
+		node premierGraphique = null;
+		for (node graphique : nodeEtudiant.retourneAllEnfants("graphic")) {
+			String titreEtudiant = graphique.getAttributs().get("TitreGraphique");
+			if (!titreNormalise.equals(normaliserTitreGraphique(titreEtudiant))) continue;
+			if (nomObjet != null && nomObjet.equals(graphique.getAttributs().get("nomObjet"))) return graphique;
+			if (premierGraphique == null) premierGraphique = graphique;
+		}
+		return premierGraphique;
+	}
+
+	private static String normaliserTitreGraphique(String titre) {
+		if (titre == null) return "";
+		String texte = node.decoderEntitesXML(titre);
+		String decompose = Normalizer.normalize(texte, Normalizer.Form.NFD).toLowerCase(Locale.ROOT);
+		return CARACTERES_NON_ALPHANUMERIQUES.matcher(decompose).replaceAll("");
 	}
 	
 	/**

@@ -23,6 +23,7 @@ public class creerNodeEvaluationEtudiant extends node{
 	public static final String ATTRIBUT_DATE_CREATION_NULLE = "dateCreationNulle";
 	public static final String ATTRIBUT_CREATEUR_OPENPYXL = "createurOpenpyxl";
 	public static final String ATTRIBUT_DUREE_EDITION_COURTE = "dureeEditionCourte";
+	public static final String ATTRIBUT_GAIN_PAR_SECONDE_ELEVE = "gainParSecondeEleve";
 	public static final String ATTRIBUT_FICHIER_IDENTIQUE = "fichierIdentique";
 	public static final String ATTRIBUT_CORRESPONDANCES_HISTORIQUE = "correspondancesHistorique";
 	public static final String ATTRIBUT_DATE_MODIFICATION_ANTERIEURE = "dateModificationAnterieure";
@@ -97,6 +98,17 @@ public class creerNodeEvaluationEtudiant extends node{
 				? progressionInitiale : calculNotesProgression.lireCoefficient(progressionAjustee);
 	}
 
+	public boolean aUneNoteRameneeAZero() {
+		String noteFinale = attributs.get("noteFinale");
+		if (noteFinale == null || Double.parseDouble(noteFinale) != 0) return false;
+		double bareme = Double.parseDouble(attributs.get("bareme"));
+		double points = Double.parseDouble(attributs.get("pointGagner"));
+		double total = Double.parseDouble(attributs.get("nbrPointTotal"));
+		double progression = progressionAppliquee(attributs.get(ATTRIBUT_PROGRESSION_AJUSTEE),
+				calculNotesProgression.lireCoefficient(attributs.get(ATTRIBUT_PROGRESSION)));
+		return calculNoteFinale(bareme, points, total, progression, false) > 0;
+	}
+
 	public static boolean noteForceeAZero(Function<String, String> lireAttribut, double bareme, double pointsGagnes, double total,
 			double progression) {
 		String correspondances = lireAttribut.apply(ATTRIBUT_CORRESPONDANCES_HISTORIQUE);
@@ -110,8 +122,30 @@ public class creerNodeEvaluationEtudiant extends node{
 
 	public static boolean dureeEditionCourtePenalisee(Function<String, String> lireAttribut, double bareme,
 			double pointsGagnes, double total, double progression) {
-		if (!Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DUREE_EDITION_COURTE))) return false;
-		return calculNoteFinale(bareme, pointsGagnes, total, progression, false) > bareme / 4;
+		double noteAvantPenalite = calculNoteFinale(bareme, pointsGagnes, total, progression, false);
+		double demiBareme = bareme / 2;
+		if (noteAvantPenalite > demiBareme && Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_DUREE_EDITION_COURTE))) {
+			return true;
+		}
+		return noteAvantPenalite >= demiBareme
+				&& Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_GAIN_PAR_SECONDE_ELEVE))
+				&& auPlusQuatreRevisions(lireAttribut.apply(ATTRIBUT_NOMBRE_REVISIONS));
+	}
+
+	private static boolean auPlusQuatreRevisions(String valeur) {
+		if (valeur == null) return false;
+		try {
+			int revisions = Integer.parseInt(valeur.strip());
+			return revisions >= 0 && revisions <= 4;
+		} catch (NumberFormatException e) {
+			return false;
+		}
+	}
+
+	public boolean dureeEditionCourtePenalisee() {
+		return dureeEditionCourtePenalisee(attributs::get, Double.parseDouble(attributs.get("bareme")),
+				Double.parseDouble(attributs.get("pointGagner")), Double.parseDouble(attributs.get("nbrPointTotal")),
+				calculNotesProgression.lireCoefficient(attributs.get(ATTRIBUT_PROGRESSION)));
 	}
 
 	public static boolean signaleGenerationIA(Function<String, String> lireAttribut) {

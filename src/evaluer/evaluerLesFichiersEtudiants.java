@@ -3,6 +3,7 @@ package evaluer;
 import java.io.BufferedWriter;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -40,11 +42,18 @@ import calc.Student;
 import calc.commandes;
 import calcul.calculIntervalleBaremeABCDE;
 import calcul.calculNotesProgression;
+import calcul.calculNombrePointEvaluation;
 import calcul.enumerations;
 import calcul.enumerations.typeFichier;
 import calcul.formatDateWriter;
 import fenetres.baliseStyle;
 import outils.BaremeAttribut;
+import outils.StatistiquesEvaluation;
+import outils.StatistiquesEvaluation.Notes;
+import outils.StatistiquesEvaluation.PlageDureesEdition;
+import outils.StatistiquesEvaluation.PointGain;
+import outils.StatistiquesEvaluation.PointsParSeconde;
+import outils.StatistiquesEvaluation.TrancheNotes;
 import outils.StatistiquesReperes;
 import outils.feedback2;
 import outils.feedback2.TypeAvertissement;
@@ -65,6 +74,10 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 
 	private record DateEtGenerateur(String dateCreation, String generateur) {}
 	private record Copie(creerNodeEvaluationEtudiant analyse, Duration duree, double note, boolean avecHistorique) {}
+	private record GainParSeconde(creerNodeEvaluationEtudiant analyse, double ratio) {}
+	private record DureeEditionEtudiant(String nom, java.time.Duration duree) {}
+	private record DistributionPointsParSeconde(double[] ratiosTries, PointsParSeconde statistiques,
+			List<GainParSeconde> gainsParClasseur, List<GainParSeconde> gainsEleves) {}
 	
 
 	public evaluerLesFichiersEtudiants(JEditorPane txt) {
@@ -153,6 +166,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		boolean verifierDates = commandes.analyse_controleDateModificationMini;
 		Instant debutControle = verifierDates ? commandes.analyse_modificationDateMini : null;
 		int dureeEvaluation = commandes.controleDureeEvaluation ? commandes.dureeEvaluationMinutes : 0;
+		int dureeEditionMinimale = commandes.dureeEditionMinimale;
 		boolean[] historiquesDisponibles = new boolean[nbClasseur];
 		String[] datesAnterieures = new String[nbClasseur];
 		verificationHistorique comparaisonHistorique = null;
@@ -252,7 +266,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 					// Le nom du fichier peut contenir des esperluettes littérales.
 					ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_NOM_CLASSEUR_REMIS,
 							nomClasseurRemis(i).replace("&", "&amp;"));
-					signalerMetadonnees(nod, EnsembleFichiers.contientMetaXml(i), ana, dureeEvaluation);
+					signalerMetadonnees(nod, EnsembleFichiers.contientMetaXml(i), ana, dureeEditionMinimale, dureeEvaluation);
 					if (datesAnterieures[i] != null) {
 						ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_MODIFICATION_ANTERIEURE, datesAnterieures[i]);
 					}
@@ -279,10 +293,15 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			}
 		}// ** Parcours l'ensemble des fichiers des étudiants ***
 
+		DistributionPointsParSeconde distribution = calculerDistributionPointsParSeconde(analyses);
+		for (GainParSeconde gain : distribution.gainsEleves()) {
+			gain.analyse().addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_GAIN_PAR_SECONDE_ELEVE, "true");
+		}
 		signalerFichiersIdentiques(copiesParMetadonnees);
 		StringBuilder fichierCSV = new StringBuilder("nomEtudiant;note;pourcentage\n");
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
-			if (Boolean.parseBoolean(analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
+			if (analyse.dureeEditionCourtePenalisee()
+					|| Boolean.parseBoolean(analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
 				analyse.calculResultatDuNode();
 			}
 			String csv = analyse.retourneFirstEnfant("csv").lireTexteXML();
@@ -302,6 +321,8 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		}
 		saveCSV(commandes.pathApp, fichierCSV);
 
+		Notes notes = calculerStatistiquesNotes(analyses);
+		StatistiquesEvaluation statistiques = preparerStatistiquesFeedback(notes, distribution, analyses, dureeEditionMinimale);
 		Map<TypeAvertissement, Integer> nombreMessages = new EnumMap<>(TypeAvertissement.class);
 		Set<String> etudiantsAvecMessages = new HashSet<>();
 		String bilanArchive = "";
@@ -310,10 +331,10 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 				bilanArchive = "Aucun feedback à archiver.\n\n";
 			} else if (zipperFeedbacks) {
 				Path archive = Zip.creerArchiveFeedbacks(dossierFeedbacks,
-						zip -> genererFeedbacks(analyses, dossierFeedbacks, zip, nombreMessages, etudiantsAvecMessages));
+						zip -> genererFeedbacks(analyses, statistiques, dossierFeedbacks, zip, nombreMessages, etudiantsAvecMessages));
 				bilanArchive = "Archive des feedbacks = " + archive.getFileName() + " (" + analyses.size() + " feedbacks)\n\n";
 			} else {
-				genererFeedbacks(analyses, dossierFeedbacks, null, nombreMessages, etudiantsAvecMessages);
+				genererFeedbacks(analyses, statistiques, dossierFeedbacks, null, nombreMessages, etudiantsAvecMessages);
 			}
 		} catch (IOException e) {
 			nombreMessages.clear();
@@ -323,7 +344,10 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 
 		String controleDates = verifierDates && debutControle == null
 				? "Contrôle des dates non effectué : la date de début est absente ou invalide.\n" : "";
-		String finEvaluation = "** FIN**\n\n" + bilanDesNotes(analyses) + "\n"
+		String finEvaluation = "** FIN**\n\n" + bilanDesNotes(notes) + "\n"
+				+ bilanDesPointsParSeconde(distribution, analyses.size())
+				+ bilanDesDureesSousLeMinimum(analyses, dureeEditionMinimale)
+				+ bilanDesPenalitesEdition(analyses)
 				+ bilanDesReperes(analyses)
 				+ bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages) + "\n" + controleDates + bilanArchive;
 		SwingUtilities.invokeLater(() -> {
@@ -351,7 +375,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return EnsembleFichiers.getListeFichierods().get(index).replace("<root>", "").replace("</root>", "");
 	}
 
-	private static void genererFeedbacks(List<creerNodeEvaluationEtudiant> analyses, Path dossierFeedbacks,
+	private static void genererFeedbacks(List<creerNodeEvaluationEtudiant> analyses, StatistiquesEvaluation statistiques, Path dossierFeedbacks,
 			ZipOutputStream zip, Map<TypeAvertissement, Integer> nombreMessages, Set<String> etudiantsAvecMessages)
 			throws IOException {
 		Set<Path> feedbacksGeneres = new HashSet<>();
@@ -365,17 +389,16 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 				cheminFeedback = dossierFeedbacks.resolve(nomFeedback + "(" + numero + ").html");
 			}
 			try {
-				Set<TypeAvertissement> avertissements;
+				feedback2.FeedbackHtml feedback = feedback2.preparerFeedback(analyse, statistiques);
 				if (zip == null) {
-					avertissements = feedback2.genererFeedbackAvecAvertissements(analyse, cheminFeedback);
+					Files.writeString(cheminFeedback, feedback.html(), StandardCharsets.UTF_8);
 				} else {
-					feedback2.FeedbackHtml feedback = feedback2.preparerFeedback(analyse);
 					zip.putNextEntry(new ZipEntry(cheminFeedback.getFileName().toString()));
 					zip.write(feedback.html().getBytes(StandardCharsets.UTF_8));
 					zip.closeEntry();
-					avertissements = feedback.avertissements();
 				}
 				feedbacksGeneres.add(cheminFeedback);
+				Set<TypeAvertissement> avertissements = feedback.avertissements();
 				if (!avertissements.isEmpty()) {
 					String etudiant = dossierEtudiant.isEmpty() ? analyse.getAttributs().get("nomEtudiant") : dossierEtudiant;
 					etudiantsAvecMessages.add(etudiant);
@@ -390,12 +413,12 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		}
 	}
 
-	private static String bilanDesNotes(List<creerNodeEvaluationEtudiant> analyses) {
+	private static Notes calculerStatistiquesNotes(List<creerNodeEvaluationEtudiant> analyses) {
 		double[] notes = analyses.stream()
 				.mapToDouble(analyse -> Double.parseDouble(analyse.getAttributs().get("noteFinale")))
 				.filter(Double::isFinite).sorted().toArray();
 		int nombreNotes = notes.length;
-		if (nombreNotes == 0) return "Bilan des notes\nAucune note calculée.\n";
+		if (nombreNotes == 0) return null;
 
 		double bareme = Double.parseDouble(analyses.get(0).getAttributs().get("bareme"));
 		double seuil = bareme / 2;
@@ -410,11 +433,42 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			else if (note > seuil) auDessusDuSeuil++;
 		}
 
+		return new Notes(bareme, moyenne, mediane, notes[0], notes[nombreNotes - 1], sousLeSeuil,
+				auDessusDuSeuil, nombreNotes - sousLeSeuil - auDessusDuSeuil, calculerDistributionNotes(notes, bareme));
+	}
+
+	private static List<TrancheNotes> calculerDistributionNotes(double[] notesTriees, double bareme) {
+		double debut = Math.min(0, notesTriees[0]);
+		double maximum = notesTriees[notesTriees.length - 1];
+		double fin = Double.isFinite(bareme) ? Math.max(bareme, maximum) : maximum;
+		int nombreTranches = debut == fin ? 1 : 10;
+		BigDecimal borneInitiale = BigDecimal.valueOf(debut);
+		BigDecimal largeur = BigDecimal.valueOf(fin).subtract(borneInitiale).divide(BigDecimal.valueOf(nombreTranches));
+		double[] bornes = new double[nombreTranches + 1];
+		for (int i = 0; i <= nombreTranches; i++) {
+			bornes[i] = borneInitiale.add(largeur.multiply(BigDecimal.valueOf(i))).doubleValue();
+		}
+
+		int[] effectifs = new int[nombreTranches];
+		int tranche = 0;
+		for (double note : notesTriees) {
+			while (tranche < nombreTranches - 1 && note >= bornes[tranche + 1]) tranche++;
+			effectifs[tranche]++;
+		}
+		List<TrancheNotes> distribution = new ArrayList<>(nombreTranches);
+		for (int i = 0; i < nombreTranches; i++) {
+			distribution.add(new TrancheNotes(bornes[i], bornes[i + 1], effectifs[i]));
+		}
+		return List.copyOf(distribution);
+	}
+
+	private static String bilanDesNotes(Notes notes) {
+		if (notes == null) return "Bilan des notes\nAucune note calculée.\n";
 		NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
 		format.setMinimumFractionDigits(2);
 		format.setMaximumFractionDigits(2);
-		String baremeAffiche = format.format(bareme);
-		String seuilAffiche = format.format(seuil);
+		String baremeAffiche = format.format(notes.bareme());
+		String seuilAffiche = format.format(notes.bareme() / 2);
 		String bilan = """
 				Bilan des notes
 				Moyenne des notes = %s / %s
@@ -423,12 +477,210 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 				Note maximale = %s / %s
 				Nombre de notes sous %s = %d
 				Nombre de notes au-dessus de %s = %d
-				""".formatted(format.format(moyenne), baremeAffiche, format.format(mediane), baremeAffiche,
-				format.format(notes[0]), baremeAffiche, format.format(notes[nombreNotes - 1]), baremeAffiche,
-				seuilAffiche, sousLeSeuil, seuilAffiche, auDessusDuSeuil);
-		int auSeuil = nombreNotes - sousLeSeuil - auDessusDuSeuil;
+				""".formatted(format.format(notes.moyenne()), baremeAffiche, format.format(notes.mediane()), baremeAffiche,
+				format.format(notes.minimum()), baremeAffiche, format.format(notes.maximum()), baremeAffiche,
+				seuilAffiche, notes.sousLeDemiBareme(), seuilAffiche, notes.auDessusDuDemiBareme());
+		int auSeuil = notes.auDemiBareme();
 		if (auSeuil > 0) bilan += "Nombre de notes égales à " + seuilAffiche + " = " + auSeuil + "\n";
 		return bilan;
+	}
+
+	private static DistributionPointsParSeconde calculerDistributionPointsParSeconde(List<creerNodeEvaluationEtudiant> analyses) {
+		List<GainParSeconde> gains = new ArrayList<>();
+		for (creerNodeEvaluationEtudiant analyse : analyses) {
+			var attributs = analyse.getAttributs();
+			double ratio = StatistiquesEvaluation.calculerPointsParSeconde(attributs.get("pointGagner"),
+					attributs.get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION));
+			if (Double.isFinite(ratio)) gains.add(new GainParSeconde(analyse, ratio));
+		}
+		double[] ratios = gains.stream().mapToDouble(GainParSeconde::ratio).sorted().toArray();
+		double quartile1 = quantile(ratios, 0.25);
+		double mediane = quantile(ratios, 0.50);
+		double quartile3 = quantile(ratios, 0.75);
+		double borneMinimale = calculerBorneHauteMinimale(quartile1, mediane, quartile3);
+		double borneHaute = calculerBorneHauteDesGains(ratios, quartile3, borneMinimale);
+		double[] ratiosJusquaBorne = Arrays.stream(ratios).takeWhile(ratio -> ratio <= borneHaute).toArray();
+		double moyenne = Arrays.stream(ratiosJusquaBorne).takeWhile(ratio -> ratio < borneHaute).average().orElse(Double.NaN);
+		double moyennePourEcartType = Arrays.stream(ratiosJusquaBorne).average().orElse(Double.NaN);
+		double variance = Arrays.stream(ratiosJusquaBorne).map(ratio -> {
+			double ecart = ratio - moyennePourEcartType;
+			return ecart * ecart;
+		}).average().orElse(Double.NaN);
+		double ecartType = Math.sqrt(variance);
+		List<GainParSeconde> gainsEleves = gains.stream().filter(gain -> gain.ratio() > borneHaute)
+				.sorted(Comparator.comparingDouble(GainParSeconde::ratio)).toList();
+		return new DistributionPointsParSeconde(ratios,
+				new PointsParSeconde(quartile1, mediane, quartile3, borneHaute, moyenne, ecartType), gains, gainsEleves);
+	}
+
+	private static double calculerBorneHauteMinimale(double quartile1, double mediane, double quartile3) {
+		return quartile3 + Math.max(quartile3 - mediane, mediane - quartile1);
+	}
+
+	private static double calculerBorneHauteDesGains(double[] ratiosTries, double quartile3, double borneMinimale) {
+		if (ratiosTries.length == 0) return Double.NaN;
+		double maximum = ratiosTries[ratiosTries.length - 1];
+		if (maximum <= borneMinimale) return maximum;
+
+		double[] ecartsTries = new double[ratiosTries.length - 1];
+		int nombreEcarts = 0;
+		for (int i = 1; i < ratiosTries.length; i++) {
+			double precedent = ratiosTries[i - 1];
+			if (precedent <= quartile3) continue;
+
+			double suivant = ratiosTries[i];
+			double ecart = suivant - precedent;
+			if (ecart == 0) continue;
+			if (precedent >= borneMinimale && nombreEcarts >= 3) {
+				double premierQuartileEcarts = quantile(ecartsTries, nombreEcarts, 0.25);
+				double troisiemeQuartileEcarts = quantile(ecartsTries, nombreEcarts, 0.75);
+				double seuilEcart = troisiemeQuartileEcarts + 2.5 * (troisiemeQuartileEcarts - premierQuartileEcarts);
+				if (ecart > seuilEcart + 4 * Math.ulp(suivant)) return precedent;
+			}
+
+			int position = Arrays.binarySearch(ecartsTries, 0, nombreEcarts, ecart);
+			if (position < 0) position = -position - 1;
+			System.arraycopy(ecartsTries, position, ecartsTries, position + 1, nombreEcarts - position);
+			ecartsTries[position] = ecart;
+			nombreEcarts++;
+		}
+		return maximum;
+	}
+
+	private static StatistiquesEvaluation preparerStatistiquesFeedback(Notes notes, DistributionPointsParSeconde distribution,
+			List<creerNodeEvaluationEtudiant> analyses, int dureeEditionMinimale) {
+		List<PointGain> pointsNuage = distribution.gainsParClasseur().stream()
+				.map(gain -> new PointGain(gain.ratio(), Double.parseDouble(gain.analyse().getAttributs().get("noteFinale")) == 0))
+				.toList();
+		PointsParSeconde points = pointsNuage.isEmpty() ? null : distribution.statistiques();
+		double gainPourDureeMinimale = points != null && dureeEditionMinimale > 0
+				? (double) calculNombrePointEvaluation.calculPointDansToutExercice().total() / dureeEditionMinimale
+				: Double.NaN;
+		long nombreNotesRameneesAZero = analyses.stream().filter(creerNodeEvaluationEtudiant::aUneNoteRameneeAZero).count();
+		return new StatistiquesEvaluation(notes, points, pointsNuage, calculerPlageDureesEditionPenalisees(analyses),
+				gainPourDureeMinimale, nombreNotesRameneesAZero);
+	}
+
+	private static PlageDureesEdition calculerPlageDureesEditionPenalisees(List<creerNodeEvaluationEtudiant> analyses) {
+		java.time.Duration minimum = null;
+		java.time.Duration maximum = null;
+		for (creerNodeEvaluationEtudiant analyse : analyses) {
+			if (!analyse.dureeEditionCourtePenalisee()) continue;
+			var duree = StatistiquesEvaluation.lireDureeEdition(
+					analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION));
+			if (duree == null) continue;
+			if (minimum == null || duree.compareTo(minimum) < 0) minimum = duree;
+			if (maximum == null || duree.compareTo(maximum) > 0) maximum = duree;
+		}
+		return minimum == null ? null : new PlageDureesEdition(minimum, maximum);
+	}
+
+	private static String bilanDesPointsParSeconde(DistributionPointsParSeconde distribution, int nombreRemises) {
+		PointsParSeconde statistiques = distribution.statistiques();
+		double[] ratios = distribution.ratiosTries();
+		StringBuilder bilan = new StringBuilder("Bilan des points gagnés par seconde d’édition\n")
+				.append("Calcul = points gagnés avant pénalité / durée d’édition enregistrée en secondes\n")
+				.append("Remises incluses = ").append(ratios.length).append('\n')
+				.append("Remises sans ratio exploitable = ").append(nombreRemises - ratios.length).append('\n');
+		if (ratios.length == 0) return bilan.append("Aucun ratio calculable.\n\n").toString();
+
+		List<GainParSeconde> gainsEleves = distribution.gainsEleves();
+		NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+		format.setMinimumFractionDigits(3);
+		format.setMaximumFractionDigits(3);
+		double ecartInterquartile = statistiques.quartile3() - statistiques.quartile1();
+		String formuleBorne = "";
+		if (ecartInterquartile > 0) {
+			double coefficient = (statistiques.borneHaute() - statistiques.quartile3()) / ecartInterquartile;
+			formuleBorne = " (Q3 + " + NumberFormat.getNumberInstance(Locale.FRANCE).format(coefficient)
+					+ " × écart interquartile)";
+		}
+		double borneMinimale = calculerBorneHauteMinimale(statistiques.quartile1(), statistiques.mediane(), statistiques.quartile3());
+		String moyenne = Double.isFinite(statistiques.moyenne()) ? format.format(statistiques.moyenne()) + " pt/s" : "Non calculable";
+		String methodeBorne = gainsEleves.isEmpty() ? "maximum observé faute d’un écart inhabituel retenu"
+				: "début du premier écart inhabituel parmi les vitesses au-dessus de Q3";
+		bilan.append("""
+				Minimum = %s pt/s
+				Premier quartile (Q1) = %s pt/s
+				Médiane = %s pt/s
+				Troisième quartile (Q3) = %s pt/s
+				Moyenne = %s
+				Écart-type = %s pt/s
+				Maximum = %s pt/s
+				Vitesse minimale pour retenir un écart = %s pt/s
+				Borne haute indicative%s = %s pt/s
+				Méthode = %s
+				Remises au-dessus de la borne haute = %d
+				""".formatted(format.format(ratios[0]), format.format(statistiques.quartile1()), format.format(statistiques.mediane()),
+				format.format(statistiques.quartile3()), moyenne,
+				format.format(statistiques.ecartType()), format.format(ratios[ratios.length - 1]),
+				format.format(borneMinimale), formuleBorne, format.format(statistiques.borneHaute()), methodeBorne, gainsEleves.size()));
+		if (!gainsEleves.isEmpty()) {
+			bilan.append("Écart retenu = ").append(format.format(statistiques.borneHaute())).append(" → ")
+					.append(format.format(gainsEleves.get(0).ratio())).append(" pt/s\n");
+		}
+		ajouterListeDesGains(bilan, gainsEleves, format);
+		return bilan.append('\n').toString();
+	}
+
+	private static String bilanDesDureesSousLeMinimum(List<creerNodeEvaluationEtudiant> analyses, int seuilSecondes) {
+		java.time.Duration seuil = java.time.Duration.ofSeconds(seuilSecondes);
+		List<DureeEditionEtudiant> dureesCourtes = new ArrayList<>();
+		for (creerNodeEvaluationEtudiant analyse : analyses) {
+			var duree = StatistiquesEvaluation.lireDureeEdition(
+					analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION));
+			if (duree != null && duree.compareTo(seuil) < 0) {
+				dureesCourtes.add(new DureeEditionEtudiant(analyse.getAttributs().get("nomEtudiant"), duree));
+			}
+		}
+		dureesCourtes.sort(Comparator.comparing(DureeEditionEtudiant::duree));
+		StringBuilder bilan = new StringBuilder("Étudiants sous la durée d’édition minimale (")
+				.append(seuilSecondes).append(" s) = ").append(dureesCourtes.size()).append('\n');
+		for (DureeEditionEtudiant etudiant : dureesCourtes) {
+			bilan.append("  ").append(etudiant.nom()).append(" — ")
+					.append(StatistiquesEvaluation.formaterDureeEdition(etudiant.duree())).append('\n');
+		}
+		return bilan.append('\n').toString();
+	}
+
+	private static String bilanDesPenalitesEdition(List<creerNodeEvaluationEtudiant> analyses) {
+		List<GainParSeconde> gainsPenalises = analyses.stream()
+				.filter(creerNodeEvaluationEtudiant::dureeEditionCourtePenalisee)
+				.map(analyse -> new GainParSeconde(analyse, StatistiquesEvaluation.calculerPointsParSeconde(
+						analyse.getAttributs().get("pointGagner"),
+						analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION))))
+				.sorted(Comparator.comparingDouble(GainParSeconde::ratio)).toList();
+		StringBuilder bilan = new StringBuilder("Remises mises à zéro pour durée d’édition courte ou vitesse de gain élevée = ")
+				.append(gainsPenalises.size()).append('\n');
+		NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
+		format.setMinimumFractionDigits(3);
+		format.setMaximumFractionDigits(3);
+		ajouterListeDesGains(bilan, gainsPenalises, format);
+		return bilan.append('\n').toString();
+	}
+
+	private static void ajouterListeDesGains(StringBuilder bilan, List<GainParSeconde> gains, NumberFormat format) {
+		for (int i = gains.size() - 1; i >= 0; i--) {
+			GainParSeconde gain = gains.get(i);
+			bilan.append("  ").append(gain.analyse().getAttributs().get("nomEtudiant"));
+			if (Double.isFinite(gain.ratio())) {
+				bilan.append(" — ").append(format.format(gain.ratio())).append(" pt/s");
+			}
+			bilan.append('\n');
+		}
+	}
+
+	private static double quantile(double[] valeursTriees, double proportion) {
+		return quantile(valeursTriees, valeursTriees.length, proportion);
+	}
+
+	private static double quantile(double[] valeursTriees, int nombreValeurs, double proportion) {
+		if (nombreValeurs == 0) return Double.NaN;
+		double position = proportion * (nombreValeurs - 1);
+		int indice = (int) position;
+		double bas = valeursTriees[indice];
+		double haut = valeursTriees[Math.min(indice + 1, nombreValeurs - 1)];
+		return bas + (position - indice) * (haut - bas);
 	}
 
 	private static String bilanDesMessages(int nombreEtudiants, Map<TypeAvertissement, Integer> nombreMessages) {
@@ -517,7 +769,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 	}
 
 	private static void signalerMetadonnees(node document, boolean metaXmlPresent, creerNodeEvaluationEtudiant analyse,
-			int dureeEvaluation) {
+			int dureeEditionMinimale, int dureeEvaluation) {
 		if (!metaXmlPresent) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_META_XML_ABSENT, "true");
 			return;
@@ -536,7 +788,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		if ("openpyxl".equalsIgnoreCase(valeurMeta(meta, "meta:initial-creator"))) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_CREATEUR_OPENPYXL, "true");
 		}
-		if (dureeEditionCourte(dureeEdition)) {
+		if (dureeEditionCourte(dureeEdition, dureeEditionMinimale)) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION_COURTE, "true");
 		}
 		ajusterProgressionPourDuree(dureeEdition, dureeEvaluation, analyse);
@@ -563,11 +815,8 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return propriete == null ? "" : propriete.getContenuAvecTousLesContenusDesEnfants().strip();
 	}
 
-	private static boolean dureeEditionCourte(String valeur) {
-		int seuilSecondes = commandes.dureeEditionMinimale;
-		if (seuilSecondes <= 0) return false;
-		// Calc affiche 00:00:00 lorsque la durée d'édition est absente.
-		if (valeur.isEmpty()) return true;
+	private static boolean dureeEditionCourte(String valeur, int seuilSecondes) {
+		if (seuilSecondes <= 0 || valeur.isBlank()) return false;
 		try {
 			Duration duree = DUREES_ODF.newDuration(valeur);
 			Duration seuil = DUREES_ODF.newDuration("PT" + seuilSecondes + "S");

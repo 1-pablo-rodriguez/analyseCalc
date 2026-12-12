@@ -265,9 +265,7 @@ public class evaluerAttributs {
 	private void evaluerAttributGraphic() {
 		for (Map.Entry<String, String> entry : nSujet.getAttributs().entrySet()){
 			if(nSujet.isAttributEvaluer(entry.getKey())) {
-				String valeurEtudiant = "";
-				if(nEtudiant!=null) valeurEtudiant=nEtudiant.getAttributs().get(entry.getKey());
-				if(nEtudiant!=null) valeurEtudiant="NaN";
+				String valeurEtudiant = nEtudiant == null ? "" : nEtudiant.getAttributs().get(entry.getKey());
 				nAnalyse.retourneLastEnfant("graphic").addEnfant(new outils().Compare("graphic",entry.getKey(), entry.getValue(), valeurEtudiant));
 			}
 		}

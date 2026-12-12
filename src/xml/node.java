@@ -140,6 +140,10 @@ protected boolean nodeClose = false;
 	 */
 	public void setNameNode(String nameNode) {
 		this.nameNode = nameNode;
+		if ("communication".equals(nameNode)) {
+			attributs.putIfAbsent("image", "");
+			attributs.putIfAbsent("affichageimage", "false");
+		}
 	}
 
 	/**
@@ -682,6 +686,10 @@ protected boolean nodeClose = false;
 	public String lireTexteXML() {
 		StringBuilder texte = new StringBuilder();
 		ajouterContenuXML(texte);
+		return decoderEntitesXML(texte);
+	}
+
+	public static String decoderEntitesXML(CharSequence texte) {
 		return ENTITE_XML.matcher(texte).replaceAll(entite -> Matcher.quoteReplacement(switch (entite.group(1)) {
 			case "amp" -> "&";
 			case "lt" -> "<";
