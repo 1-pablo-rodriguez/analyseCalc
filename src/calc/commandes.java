@@ -171,6 +171,8 @@ public class commandes {
 	public static final String ATTRIBUT_DUREE_EDITION_MINIMALE = "dureeEditionMinimale";
 	public static final int DUREE_EDITION_MINIMALE_PAR_DEFAUT = 300;
 	public static int dureeEditionMinimale = DUREE_EDITION_MINIMALE_PAR_DEFAUT;
+	public static final String ATTRIBUT_PRIORITE_DUREE_MINIMALE_EDITION = "prioriteDureeMinimaleEdition";
+	public static boolean prioriteDureeMinimaleEdition = false;
 	public static final String ATTRIBUT_DUREE_EVALUATION_MINUTES = "dureeEvaluationMinutes";
 	public static final String ATTRIBUT_CONTROLE_DUREE_EVALUATION = "controleDureeEvaluation";
 	public static int dureeEvaluationMinutes = 0;
@@ -232,6 +234,7 @@ public class commandes {
 		 analyse_progression=1;
 		 analyse_bareme=20;
 		 dureeEditionMinimale = DUREE_EDITION_MINIMALE_PAR_DEFAUT;
+		 prioriteDureeMinimaleEdition = false;
 		 dureeEvaluationMinutes = 0;
 		 controleDureeEvaluation = false;
 		 analyse_tolerance_characters = 5;

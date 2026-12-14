@@ -1,5 +1,6 @@
 package outils;
 
+import java.util.Arrays;
 import java.util.regex.Pattern;
 
 public record BaremeAttribut(String valeur, String points, String repere) {
@@ -29,6 +30,18 @@ public record BaremeAttribut(String valeur, String points, String repere) {
 		} catch (NumberFormatException e) {
 			return 0;
 		}
+	}
+
+	public boolean attendAttributAbsent() {
+		if (points == null || valeur == null) return false;
+		if (!valeur.contains("¦")) return estMarqueurAbsence(valeur);
+		if (valeur.contains("↑") || valeur.contains("→")) return false;
+		return Arrays.stream(valeur.split("¦", -1)).anyMatch(BaremeAttribut::estMarqueurAbsence);
+	}
+
+	static boolean estMarqueurAbsence(String option) {
+		String texte = option.strip();
+		return "nan".equalsIgnoreCase(texte) || "null".equalsIgnoreCase(texte);
 	}
 
 	public boolean repereMalForme() {

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import AnalyseCalc.Classeur2;
+import outils.BaremeAttribut;
 import outils.outils;
 import xml.creerNodeEvaluationEtudiant;
 import xml.node;
@@ -43,12 +44,14 @@ public class evaluerAttributs {
 			evaluerAttributCellule();
 		}
 		if(nodeSujet.getNameNode().equals("formatsConditionnels")) {
+			int numeroRegle = 0;
 			for (node nFormatConditionnelSujet : nSujet.getEnfants()) {
 				if (!"formatConditionnel".equals(nFormatConditionnelSujet.getNameNode())) continue;
+				String refRegle = "formatConditionnel:" + ++numeroRegle;
 				ajouterSousTitres(nFormatConditionnelSujet, nAnalyse.retourneLastEnfant("formatsConditionnels"));
 				node nFormatConditionnelEtudiant = trouveLeFormatConditionnelEtudiant(nFormatConditionnelSujet.getAttributs().get("condition"), nodeEtudiant);
-				evaluerAttributFormatConditionnel(nFormatConditionnelSujet,nFormatConditionnelEtudiant);
-				evaluerAttributStyleFormatConditionnel(nFormatConditionnelSujet,nFormatConditionnelEtudiant);
+				evaluerAttributFormatConditionnel(nFormatConditionnelSujet, nFormatConditionnelEtudiant, refRegle);
+				evaluerAttributStyleFormatConditionnel(nFormatConditionnelSujet, nFormatConditionnelEtudiant, refRegle);
 			}
 		}
 		if(nodeSujet.getNameNode().equals("graphic")) {
@@ -86,11 +89,10 @@ public class evaluerAttributs {
 		for (Map.Entry<String, String> entry : nSujet.getAttributs().entrySet()){
 			if(nSujet.isAttributEvaluer(entry.getKey())) {
 				node colonneEtudiant = trouveColonneEtudiant();
-				if(colonneEtudiant!=null) {
-					nAnalyse.retourneLastEnfant("colonne").addEnfant(new outils().Compare("colonne",entry.getKey(), entry.getValue(), colonneEtudiant.getAttributs().get(entry.getKey())));
-				}else {
-					nAnalyse.retourneLastEnfant("colonne").addEnfant(new outils().Compare("colonne",entry.getKey(), entry.getValue(), "NaN"));
-				}
+				String valeurEtudiant = colonneEtudiant == null ? null : colonneEtudiant.getAttributs().get(entry.getKey());
+				node resultat = new outils().Compare("colonne", entry.getKey(), entry.getValue(), valeurEtudiant,
+						colonneEtudiant == null ? "NaN" : "");
+				analyseColonne.addEnfant(EmpreinteErreurs.reporterSuivi(nSujet, resultat));
 			}
 		}
 	}
@@ -136,21 +138,9 @@ public class evaluerAttributs {
 
 	    for (Map.Entry<String, String> entry : propertiesRow.getAttributs().entrySet()) {
 	        if (propertiesRow.isAttributEvaluer(entry.getKey())) {
-	            String ValeurEtudiant = "NaN";
-
-	            if (propertiesRowEtudiant != null) {
-	                ValeurEtudiant = propertiesRowEtudiant.getAttributs()
-	                    .getOrDefault(entry.getKey(), "NaN");
-	            }
-
-	            nAnalyse.retourneLastEnfant("ligne").addEnfant(
-	                new outils().Compare(
-	                    "propertiesRow",
-	                    entry.getKey(),
-	                    entry.getValue(),
-	                    ValeurEtudiant
-	                )
-	            );
+	            String valeurEtudiant = propertiesRowEtudiant == null ? null : propertiesRowEtudiant.getAttributs().get(entry.getKey());
+	            node resultat = new outils().Compare("propertiesRow", entry.getKey(), entry.getValue(), valeurEtudiant, "NaN");
+	            nAnalyse.retourneLastEnfant("ligne").addEnfant(EmpreinteErreurs.reporterSuivi(propertiesRow, resultat));
 	            
 	           
 	            
@@ -169,7 +159,9 @@ public class evaluerAttributs {
 		for (node cellule : nSujet.retourneAllEnfants("cellule")) {
 			if(cellule.isEvaluer()) {
 				node celluleEtudiant = trouveCelluleEtudiant(cellule);
+				node proprietesEtudiant = celluleEtudiant == null ? null : celluleEtudiant.retourneFirstEnfant("propertiesCell");
 				node analyseCellule = new node("cellule", null, "RefLigne", cellule.getAttributs().get("RefLigne"), "RefColonne", cellule.getAttributs().get("RefColonne"));
+				if (celluleEtudiant == null) analyseCellule.addAttribut(GroupesPoints.CELLULE_ABSENTE, "true");
 				sectionsCommentaires.put(cellule, analyseCellule);
 				copierSousTitres(cellule, analyseCellule);
 				nAnalyse.retourneLastEnfant("ligne").addEnfant(analyseCellule);
@@ -179,11 +171,13 @@ public class evaluerAttributs {
 				}
 				for (Map.Entry<String, String> entry : cellule.getAttributs().entrySet()){
 					if(cellule.isAttributEvaluer(entry.getKey())) {
-						String valeurEtudiant = celluleEtudiant == null ? "NaN" : celluleEtudiant.getAttributs().get(entry.getKey());
-						nAnalyse.retourneLastEnfant("cellule").addEnfant(new outils().Compare("cellule", entry.getKey(), entry.getValue(), valeurEtudiant));
+						String valeurEtudiant = lireValeurCellule(celluleEtudiant, proprietesEtudiant, entry);
+						node resultat = new outils().Compare("cellule", entry.getKey(), entry.getValue(), valeurEtudiant,
+								celluleEtudiant == null ? "NaN" : "");
+						analyseCellule.addEnfant(EmpreinteErreurs.reporterSuivi(cellule, resultat));
 					}
 				}
-				evaluerAttributPropertiesCell(cellule.retourneFirstEnfant("propertiesCell"), celluleEtudiant);
+				evaluerAttributPropertiesCell(cellule.retourneFirstEnfant("propertiesCell"), celluleEtudiant, proprietesEtudiant);
 			}
 		}	
 	}
@@ -193,47 +187,57 @@ public class evaluerAttributs {
 	 * @param celluleSujet
 	 * @param celluleEtudiant
 	 */
-	private void evaluerAttributPropertiesCell(node propertiesCell, node celluleEtudiant) {
+	private void evaluerAttributPropertiesCell(node propertiesCell, node celluleEtudiant, node proprietesEtudiant) {
 		if (propertiesCell == null) return;
 		ajouterSousTitres(propertiesCell, nAnalyse.retourneLastEnfant("cellule"));
-		node proprietesEtudiant = celluleEtudiant == null ? null : celluleEtudiant.retourneFirstEnfant("propertiesCell");
 		outils comparaison = new outils();
 		for (Map.Entry<String, String> entry : propertiesCell.getAttributs().entrySet()) {
 			String attribut = entry.getKey();
 			if (propertiesCell.isAttributEvaluer(attribut)) {
-				String valeurEtudiant = "NaN";
-				if (celluleEtudiant != null) {
-					valeurEtudiant = proprietesEtudiant == null ? null : proprietesEtudiant.getAttributs().get(attribut);
-					if (valeurEtudiant == null && "CouleurArrierPlan".equals(attribut)) {
-						valeurEtudiant = "#ffffff";
-					}
-				}
-				node resultat = comparaison.Compare("cellule", attribut, entry.getValue(), valeurEtudiant);
+				String valeurEtudiant = lireValeurCellule(proprietesEtudiant, celluleEtudiant, entry);
+				String valeurSiAbsente = celluleEtudiant == null ? "NaN" : "";
+				if (celluleEtudiant != null && "CouleurArrierPlan".equals(attribut)) valeurSiAbsente = "#ffffff";
+				node resultat = comparaison.Compare("cellule", attribut, entry.getValue(), valeurEtudiant, valeurSiAbsente);
 				if ("FontTaille".equals(attribut) && proprietesEtudiant != null
 						&& Boolean.parseBoolean(proprietesEtudiant.getAttributs().get(Classeur2.ATTRIBUT_TAILLE_POLICE_HERITEE))
 						&& !"true".equals(resultat.getAttributs().get("correct"))) {
 					// Les sujets existants peuvent accepter l'ancienne valeur « default ».
 					node resultatCompatible = comparaison.Compare("cellule", attribut, entry.getValue(), "default");
 					if ("true".equals(resultatCompatible.getAttributs().get("correct"))) {
-						resultatCompatible.addAttribut("valeurEtudiant", valeurEtudiant);
+						resultatCompatible.addAttribut("valeurEtudiant", valeurEtudiant == null ? valeurSiAbsente : valeurEtudiant);
 						resultat = resultatCompatible;
 					}
 				}
-				nAnalyse.retourneLastEnfant("cellule").addEnfant(resultat);
+				nAnalyse.retourneLastEnfant("cellule").addEnfant(EmpreinteErreurs.reporterSuivi(propertiesCell, resultat));
 			}
 		}
+	}
+
+	private static String lireValeurCellule(node source, node autreNiveau, Map.Entry<String, String> critere) {
+		String attribut = critere.getKey();
+		String valeur = source == null ? null : source.getAttributs().get(attribut);
+		if (valeur != null || !BaremeAttribut.lire(critere.getValue()).attendAttributAbsent()) return valeur;
+		if (source != null && "contenuCell".equalsIgnoreCase(attribut)) {
+			valeur = source.getAttributs().get("contenuCell");
+			if (valeur != null) return valeur;
+		}
+		if (autreNiveau == null) return null;
+		valeur = autreNiveau.getAttributs().get(attribut);
+		return valeur == null && "contenuCell".equalsIgnoreCase(attribut)
+				? autreNiveau.getAttributs().get("contenuCell") : valeur;
 	}
 	
 	/**
 	 * Evaluer les attributs du node formatConditionnel.<br>
 	 */
-	private void evaluerAttributFormatConditionnel(node nFormatConditionnelSujet, node nFormatConditionnelEtudiant) {
+	private void evaluerAttributFormatConditionnel(node nFormatConditionnelSujet, node nFormatConditionnelEtudiant, String refRegle) {
 		for (Map.Entry<String, String> entry : nFormatConditionnelSujet.getAttributs().entrySet()){
 			if(nFormatConditionnelSujet.isAttributEvaluer(entry.getKey())) {
-				String valeurEtudiant = "";
-				if(nFormatConditionnelEtudiant!=null) valeurEtudiant=nFormatConditionnelEtudiant.getAttributs().get(entry.getKey());
-				if(nFormatConditionnelEtudiant==null) valeurEtudiant="NaN";
-				nAnalyse.retourneLastEnfant("formatsConditionnels").addEnfant(new outils().Compare("formatConditionnel",entry.getKey(), entry.getValue(), valeurEtudiant));
+				String valeurEtudiant = nFormatConditionnelEtudiant == null ? null : nFormatConditionnelEtudiant.getAttributs().get(entry.getKey());
+				node resultat = new outils().Compare("formatConditionnel", entry.getKey(), entry.getValue(), valeurEtudiant,
+						nFormatConditionnelEtudiant == null ? "NaN" : "");
+				resultat.addAttribut(EmpreinteErreurs.ATTRIBUT_SOUS_OBJET, refRegle);
+				nAnalyse.retourneLastEnfant("formatsConditionnels").addEnfant(EmpreinteErreurs.reporterSuivi(nFormatConditionnelSujet, resultat));
 			}
 		}
 	}
@@ -241,7 +245,7 @@ public class evaluerAttributs {
 	/**
 	 * Evaluer les attributs du node styleFormatConditionnel.<br>
 	 */
-	private void evaluerAttributStyleFormatConditionnel(node nFormatConditionnelSujet, node nFormatConditionnelEtudiant) {
+	private void evaluerAttributStyleFormatConditionnel(node nFormatConditionnelSujet, node nFormatConditionnelEtudiant, String refRegle) {
 		node styleFormatConditionnel = nFormatConditionnelSujet.retourneFirstEnfant("styleFormatConditionnel");
 		if(styleFormatConditionnel==null) return;
 		if(styleFormatConditionnel.isEvaluer()) {
@@ -250,9 +254,10 @@ public class evaluerAttributs {
 			if(nFormatConditionnelEtudiant!=null) styleFormatConditionnelEtudiant = nFormatConditionnelEtudiant.retourneFirstEnfant("styleFormatConditionnel");
 			for (Map.Entry<String, String> entry : styleFormatConditionnel.getAttributs().entrySet()){
 				if(styleFormatConditionnel.isAttributEvaluer(entry.getKey())) {
-					String valeurEtudiant = "";
-					if(styleFormatConditionnelEtudiant!=null) if(styleFormatConditionnelEtudiant.getAttributs().get(entry.getKey())!=null) valeurEtudiant = styleFormatConditionnelEtudiant.getAttributs().get(entry.getKey());
-					nAnalyse.retourneLastEnfant("formatsConditionnels").addEnfant(new outils().Compare("formatConditionnel",entry.getKey(), entry.getValue(), valeurEtudiant ));					
+					String valeurEtudiant = styleFormatConditionnelEtudiant == null ? null : styleFormatConditionnelEtudiant.getAttributs().get(entry.getKey());
+					node resultat = new outils().Compare("formatConditionnel", entry.getKey(), entry.getValue(), valeurEtudiant);
+					resultat.addAttribut(EmpreinteErreurs.ATTRIBUT_SOUS_OBJET, refRegle + "/styleFormatConditionnel");
+					nAnalyse.retourneLastEnfant("formatsConditionnels").addEnfant(EmpreinteErreurs.reporterSuivi(styleFormatConditionnel, resultat));
 				}
 			}
 		}	
@@ -265,8 +270,9 @@ public class evaluerAttributs {
 	private void evaluerAttributGraphic() {
 		for (Map.Entry<String, String> entry : nSujet.getAttributs().entrySet()){
 			if(nSujet.isAttributEvaluer(entry.getKey())) {
-				String valeurEtudiant = nEtudiant == null ? "" : nEtudiant.getAttributs().get(entry.getKey());
-				nAnalyse.retourneLastEnfant("graphic").addEnfant(new outils().Compare("graphic",entry.getKey(), entry.getValue(), valeurEtudiant));
+				String valeurEtudiant = nEtudiant == null ? null : nEtudiant.getAttributs().get(entry.getKey());
+				node resultat = new outils().Compare("graphic", entry.getKey(), entry.getValue(), valeurEtudiant);
+				nAnalyse.retourneLastEnfant("graphic").addEnfant(EmpreinteErreurs.reporterSuivi(nSujet, resultat));
 			}
 		}
 	}
@@ -275,15 +281,18 @@ public class evaluerAttributs {
 	 * Evaluer tous les nodes enfants du node graphic.<br>
 	 */
 	private void evaluerLesNodesEnfantsGraphic() {
+		int numeroElement = 0;
 		for (node enfant : nSujet.getEnfants()) {
 			if(enfant.isEvaluer()) {
+				String refElement = enfant.getNameNode() + ":" + ++numeroElement;
 				ajouterSousTitres(enfant, nAnalyse.retourneLastEnfant("graphic"));
 				node enfantEtudiant = trouveEnfantGraphicEtudiant(enfant.getNameNode());
 				for (Map.Entry<String, String> entry : enfant.getAttributs().entrySet()){
 					if(enfant.isAttributEvaluer(entry.getKey())) {
-						String valeurEtudiant = "";
-						if(enfantEtudiant!=null) valeurEtudiant = enfantEtudiant.getAttributs().get(entry.getKey());
-						nAnalyse.retourneLastEnfant("graphic").addEnfant(new outils().Compare("graphic",entry.getKey(), entry.getValue(), valeurEtudiant ));					
+						String valeurEtudiant = enfantEtudiant == null ? null : enfantEtudiant.getAttributs().get(entry.getKey());
+						node resultat = new outils().Compare("graphic", entry.getKey(), entry.getValue(), valeurEtudiant);
+						resultat.addAttribut(EmpreinteErreurs.ATTRIBUT_SOUS_OBJET, refElement);
+						nAnalyse.retourneLastEnfant("graphic").addEnfant(EmpreinteErreurs.reporterSuivi(enfant, resultat));
 					}
 				}
 			}

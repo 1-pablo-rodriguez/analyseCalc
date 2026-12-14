@@ -12,12 +12,15 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.Collections;
 import java.util.Enumeration;
+import java.util.List;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -29,6 +32,7 @@ import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 import javax.swing.JTree;
@@ -39,6 +43,7 @@ import javax.swing.plaf.SplitPaneUI;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
+import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
@@ -74,6 +79,7 @@ import actions.actTotalPoint;
 import actions.actTotalPointNode;
 import actions.actUpNode;
 import calc.commandes;
+import evaluer.GroupesPoints;
 import menu.CreatePopupMenu;
 import net.miginfocom.swing.MigLayout;
 import xml.node;
@@ -123,6 +129,11 @@ public final class create extends JFrame {
 				if (chemin == null || !chemin.equals(tree.getSelectionPath())) return;
 				afficherNoeudSelectionne();
 				if (chemin.getLastPathComponent() instanceof DefaultMutableTreeNode selection
+					&& selection.getUserObject() instanceof node nod && node.NOM_GROUPE_POINTS.equals(nod.getNameNode())) {
+					if (e.getClickCount() == 2) editerGroupePoints();
+					return;
+				}
+				if (chemin.getLastPathComponent() instanceof DefaultMutableTreeNode selection
 						&& selection.getUserObject() instanceof node nod && node.estNomCommentaire(nod.getNameNode())) {
 					if (e.getClickCount() == 2) modifierCommentaire(nod);
 					return;
@@ -143,12 +154,14 @@ public final class create extends JFrame {
 			}
 		});
 
-		installerRaccourciTitre(new actTitre1());
-		installerRaccourciTitre(new actTitre2());
-		installerRaccourciTitre(new actTitre3());
+		installerRaccourci(new actTitre1());
+		installerRaccourci(new actTitre2());
+		installerRaccourci(new actTitre3());
+		installerRaccourci(new actUpNode());
+		installerRaccourci(new actDownNode());
 	 }
 
-	private static void installerRaccourciTitre(Action action) {
+	private static void installerRaccourci(Action action) {
 		KeyStroke raccourci = (KeyStroke) action.getValue(Action.ACCELERATOR_KEY);
 		tree.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(raccourci, raccourci);
 		tree.getActionMap().put(raccourci, action);
@@ -782,6 +795,43 @@ public final class create extends JFrame {
 		return (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
 	}
 
+	public static void deplacerNoeudSelectionne(int sens) {
+		DefaultMutableTreeNode selection = getSelectNode();
+		if (selection == null || !(selection.getParent() instanceof DefaultMutableTreeNode parent)
+				|| !(selection.getUserObject() instanceof node noeud)
+				|| !(parent.getUserObject() instanceof node noeudParent)
+				|| !(tree.getModel() instanceof DefaultTreeModel modele)) return;
+		int destination = parent.getIndex(selection) + sens;
+		if (destination < 0 || destination >= parent.getChildCount()) return;
+		if (noeud.getAllNameParents().contains("setting")) {
+			JOptionPane.showMessageDialog(tree, "Ce nœud ne peut pas être déplacé.",
+					"Déplacement du nœud", JOptionPane.INFORMATION_MESSAGE);
+			return;
+		}
+		DefaultMutableTreeNode voisin = (DefaultMutableTreeNode) parent.getChildAt(destination);
+		List<node> enfants = noeudParent.getEnfants();
+		int indexXml = indexEnfant(enfants, noeud);
+		int destinationXml = indexEnfant(enfants, voisin.getUserObject());
+		if (indexXml < 0 || destinationXml < 0 || indexXml == destinationXml) return;
+
+		TreePath chemin = tree.getSelectionPath();
+		Enumeration<TreePath> ouverts = tree.getExpandedDescendants(chemin);
+		List<TreePath> branchesOuvertes = ouverts == null ? List.of() : Collections.list(ouverts);
+		Collections.swap(enfants, indexXml, destinationXml);
+		modele.removeNodeFromParent(selection);
+		modele.insertNodeInto(selection, parent, destination);
+		branchesOuvertes.forEach(tree::expandPath);
+		tree.setSelectionPath(chemin);
+		tree.scrollPathToVisible(chemin);
+	}
+
+	private static int indexEnfant(List<node> enfants, Object enfant) {
+		for (int i = 0; i < enfants.size(); i++) {
+			if (enfants.get(i) == enfant) return i;
+		}
+		return -1;
+	}
+
 	private static void afficherMenuAuClic(MouseEvent e) {
 		if (!e.isPopupTrigger()) return;
 		TreePath chemin = tree.getPathForLocation(e.getX(), e.getY());
@@ -804,6 +854,60 @@ public final class create extends JFrame {
 			textNodeSelect.setEditable(true);
 			textNodeSelect.refreshAffichage(nod);
 			textNodeSelect.setEditable(false);
+		}
+	}
+
+	public static void editerGroupePoints() {
+		DefaultMutableTreeNode selection = getSelectNode();
+		if (selection == null || !(selection.getUserObject() instanceof node noeud)
+				|| !(tree.getModel() instanceof DefaultTreeModel modele)) return;
+		boolean ajout = "feuille".equals(noeud.getNameNode());
+		if (!ajout && !node.NOM_GROUPE_POINTS.equals(noeud.getNameNode())) return;
+
+		JTextField nom = new JTextField(ajout ? "" : node.decoderEntitesXML(noeud.getAttributs().getOrDefault("nom", "")), 28);
+		JTextField plage = new JTextField(ajout ? "A1:A25" : noeud.getAttributs().get("plage"), 28);
+		JTextField attributs = new JTextField(ajout ? "contenuCell" : noeud.getAttributs().get("attribut"), 28);
+		JComboBox<String> mode = new JComboBox<>(new String[]{GroupesPoints.MODE});
+		JPanel panneau = new JPanel(new GridLayout(0, 2, 8, 8));
+		panneau.add(new JLabel("Nom du groupe (facultatif)"));
+		panneau.add(nom);
+		panneau.add(new JLabel("Plages (séparées par des points-virgules)"));
+		panneau.add(plage);
+		panneau.add(new JLabel("Attributs (séparés par des virgules)"));
+		panneau.add(attributs);
+		panneau.add(new JLabel("Mode"));
+		panneau.add(mode);
+		String titre = ajout ? "Ajouter un groupe de points" : "Modifier le groupe de points";
+		while (JOptionPane.showConfirmDialog(tree, panneau, titre, JOptionPane.OK_CANCEL_OPTION,
+				JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+			String nouveauNom = nom.getText().strip();
+			String nouvellePlage = plage.getText().strip();
+			String nouveauxAttributs = attributs.getText().strip();
+			String nouveauMode = (String) mode.getSelectedItem();
+			try {
+				GroupesPoints.verifierSyntaxe(nouvellePlage, nouveauxAttributs, nouveauMode);
+			} catch (IllegalArgumentException erreur) {
+				JOptionPane.showMessageDialog(tree, erreur.getMessage(), titre, JOptionPane.WARNING_MESSAGE);
+				continue;
+			}
+			node groupe = ajout ? new node(node.NOM_GROUPE_POINTS) : noeud;
+			if (nouveauNom.isEmpty()) groupe.removeAttribut("nom");
+			else groupe.addAttribut("nom", nouveauNom);
+			groupe.addAttribut("plage", nouvellePlage);
+			groupe.addAttribut("attribut", nouveauxAttributs);
+			groupe.addAttribut("mode", nouveauMode);
+			if (ajout) {
+				noeud.addEnfant(groupe);
+				DefaultMutableTreeNode branche = new DefaultMutableTreeNode(groupe);
+				modele.insertNodeInto(branche, selection, selection.getChildCount());
+				TreePath chemin = new TreePath(branche.getPath());
+				tree.setSelectionPath(chemin);
+				tree.scrollPathToVisible(chemin);
+			} else {
+				modele.nodeChanged(selection);
+			}
+			afficherNoeudSelectionne();
+			return;
 		}
 	}
 

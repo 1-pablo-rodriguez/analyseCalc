@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.Normalizer;
 import java.text.NumberFormat;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -22,8 +23,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -49,6 +50,7 @@ import calcul.formatDateWriter;
 import fenetres.baliseStyle;
 import outils.BaremeAttribut;
 import outils.StatistiquesEvaluation;
+import outils.StatistiquesEvaluation.GroupeErreurs;
 import outils.StatistiquesEvaluation.Notes;
 import outils.StatistiquesEvaluation.PlageDureesEdition;
 import outils.StatistiquesEvaluation.PointGain;
@@ -71,12 +73,22 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 	private static final DatatypeFactory DUREES_ODF = DatatypeFactory.newDefaultInstance();
 	private static final Duration ECART_DUREE_MAXIMAL = DUREES_ODF.newDuration("PT1M");
 	private static final double ECART_NOTE_MAXIMAL = 0.5;
+	private static final int MINIMUM_ERREURS_DISTINCTES_POUR_PENALITE = 3;
+	private static final long SEUIL_DUREE_EDITION_MOYENNE_SECONDES = 60 * 60;
 
 	private record DateEtGenerateur(String dateCreation, String generateur) {}
 	private record Copie(creerNodeEvaluationEtudiant analyse, Duration duree, double note, boolean avecHistorique) {}
 	private record GainParSeconde(creerNodeEvaluationEtudiant analyse, double ratio) {}
 	private record DureeEditionEtudiant(String nom, java.time.Duration duree) {}
-	private record DistributionPointsParSeconde(double[] ratiosTries, PointsParSeconde statistiques,
+	private record NoteEtEmpreinteAttributs(double noteAvantPenalites, String empreinteAttributs) {}
+	private record GroupeEmpreinte(EmpreinteErreurs empreinte, List<creerNodeEvaluationEtudiant> remises) {
+		List<String> etudiants() {
+			return remises.stream().map(remise -> remise.getAttributs().get("nomEtudiant"))
+					.sorted(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder())).toList();
+		}
+	}
+	private record DistributionPointsParSeconde(double[] ratiosTries, PointsParSeconde statistiques, double borneHauteStatistique,
+			boolean dureeMinimalePrioritaire,
 			List<GainParSeconde> gainsParClasseur, List<GainParSeconde> gainsEleves) {}
 	
 
@@ -94,6 +106,16 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			SwingUtilities.invokeLater(() -> {
 				txt.setText("L’évaluation ne peut pas commencer. Repère statistique invalide.\n"
 						+ repereInvalide + "\nFormat attendu : ‽40-rep:formuleMoyenne");
+				txt.setCaretPosition(0);
+			});
+			return;
+		}
+		GroupesPoints groupesPoints;
+		try {
+			groupesPoints = GroupesPoints.lire(commandes.sujet);
+		} catch (IllegalArgumentException erreur) {
+			SwingUtilities.invokeLater(() -> {
+				txt.setText("L’évaluation ne peut pas commencer. Groupe de points invalide.\n" + erreur.getMessage());
 				txt.setCaretPosition(0);
 			});
 			return;
@@ -167,6 +189,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		Instant debutControle = verifierDates ? commandes.analyse_modificationDateMini : null;
 		int dureeEvaluation = commandes.controleDureeEvaluation ? commandes.dureeEvaluationMinutes : 0;
 		int dureeEditionMinimale = commandes.dureeEditionMinimale;
+		boolean prioriteDureeMinimaleEdition = commandes.prioriteDureeMinimaleEdition;
 		boolean[] historiquesDisponibles = new boolean[nbClasseur];
 		String[] datesAnterieures = new String[nbClasseur];
 		verificationHistorique comparaisonHistorique = null;
@@ -266,7 +289,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 					// Le nom du fichier peut contenir des esperluettes littérales.
 					ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_NOM_CLASSEUR_REMIS,
 							nomClasseurRemis(i).replace("&", "&amp;"));
-					signalerMetadonnees(nod, EnsembleFichiers.contientMetaXml(i), ana, dureeEditionMinimale, dureeEvaluation);
+					signalerMetadonnees(nod, EnsembleFichiers.contientMetaXml(i), ana, dureeEvaluation);
 					if (datesAnterieures[i] != null) {
 						ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DATE_MODIFICATION_ANTERIEURE, datesAnterieures[i]);
 					}
@@ -279,7 +302,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 							ana.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_CORRESPONDANCES_HISTORIQUE, noms);
 						}
 					}
-					new evaluerNodesClasseurStudent(ana, nodStudent);
+					new evaluerNodesClasseurStudent(ana, nodStudent, groupesPoints);
 					ana.calculResultatDuNode();
 					analyses.add(ana);
 					if (verifierCorrespondances) {
@@ -293,17 +316,25 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			}
 		}// ** Parcours l'ensemble des fichiers des étudiants ***
 
-		DistributionPointsParSeconde distribution = calculerDistributionPointsParSeconde(analyses);
+		DistributionPointsParSeconde distribution = calculerDistributionPointsParSeconde(
+				analyses, dureeEditionMinimale, prioriteDureeMinimaleEdition);
 		for (GainParSeconde gain : distribution.gainsEleves()) {
 			gain.analyse().addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_GAIN_PAR_SECONDE_ELEVE, "true");
 		}
 		signalerFichiersIdentiques(copiesParMetadonnees);
-		StringBuilder fichierCSV = new StringBuilder("nomEtudiant;note;pourcentage\n");
+		Map<EmpreinteErreurs, List<creerNodeEvaluationEtudiant>> remisesParEmpreinte = new HashMap<>();
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
-			if (analyse.dureeEditionCourtePenalisee()
+			if (analyse.gainParSecondePenalise()
 					|| Boolean.parseBoolean(analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
 				analyse.calculResultatDuNode();
 			}
+			enregistrerEmpreinteErreurs(analyse, remisesParEmpreinte);
+		}
+		List<GroupeEmpreinte> groupesEmpreintes = grouperEmpreintesIdentiques(remisesParEmpreinte);
+		appliquerPenaliteErreursIdentiques(groupesEmpreintes);
+
+		StringBuilder fichierCSV = new StringBuilder("nomEtudiant;note;pourcentage\n");
+		for (creerNodeEvaluationEtudiant analyse : analyses) {
 			String csv = analyse.retourneFirstEnfant("csv").lireTexteXML();
 			fichierCSV.append(csv).append('\n');
 			commandes.tousLesResultats.addEnfant(analyse);
@@ -322,7 +353,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		saveCSV(commandes.pathApp, fichierCSV);
 
 		Notes notes = calculerStatistiquesNotes(analyses);
-		StatistiquesEvaluation statistiques = preparerStatistiquesFeedback(notes, distribution, analyses, dureeEditionMinimale);
+		StatistiquesEvaluation statistiques = preparerStatistiquesFeedback(notes, distribution, analyses, groupesEmpreintes);
 		Map<TypeAvertissement, Integer> nombreMessages = new EnumMap<>(TypeAvertissement.class);
 		Set<String> etudiantsAvecMessages = new HashSet<>();
 		String bilanArchive = "";
@@ -349,6 +380,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 				+ bilanDesDureesSousLeMinimum(analyses, dureeEditionMinimale)
 				+ bilanDesPenalitesEdition(analyses)
 				+ bilanDesReperes(analyses)
+				+ bilanDesEmpreintes(groupesEmpreintes)
 				+ bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages) + "\n" + controleDates + bilanArchive;
 		SwingUtilities.invokeLater(() -> {
 			txt.setText(finEvaluation + txt.getText());
@@ -485,7 +517,8 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return bilan;
 	}
 
-	private static DistributionPointsParSeconde calculerDistributionPointsParSeconde(List<creerNodeEvaluationEtudiant> analyses) {
+	private static DistributionPointsParSeconde calculerDistributionPointsParSeconde(List<creerNodeEvaluationEtudiant> analyses,
+			int dureeEditionMinimale, boolean prioriteDureeMinimaleEdition) {
 		List<GainParSeconde> gains = new ArrayList<>();
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
 			var attributs = analyse.getAttributs();
@@ -497,8 +530,22 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		double quartile1 = quantile(ratios, 0.25);
 		double mediane = quantile(ratios, 0.50);
 		double quartile3 = quantile(ratios, 0.75);
-		double borneMinimale = calculerBorneHauteMinimale(quartile1, mediane, quartile3);
-		double borneHaute = calculerBorneHauteDesGains(ratios, quartile3, borneMinimale);
+		double gainPourDureeMinimale = dureeEditionMinimale > 0
+				? (double) calculNombrePointEvaluation.calculPointDansToutExercice().total() / dureeEditionMinimale
+				: Double.NaN;
+		boolean dureeMinimalePrioritaire = prioriteDureeMinimaleEdition && dureeEditionMinimale > 0;
+		double borneHauteStatistique;
+		double borneHaute;
+		if (dureeMinimalePrioritaire) {
+			borneHauteStatistique = Double.NaN;
+			borneHaute = gainPourDureeMinimale;
+		} else {
+			double borneMinimale = calculerBorneHauteMinimale(quartile1, mediane, quartile3);
+			double coefficientEcart = calculerCoefficientSeuilEcart(analyses);
+			borneHauteStatistique = calculerBorneHauteDesGains(ratios, quartile3, borneMinimale, coefficientEcart);
+			borneHaute = Double.isFinite(gainPourDureeMinimale)
+					? Math.max(borneHauteStatistique, gainPourDureeMinimale) : borneHauteStatistique;
+		}
 		double[] ratiosJusquaBorne = Arrays.stream(ratios).takeWhile(ratio -> ratio <= borneHaute).toArray();
 		double moyenne = Arrays.stream(ratiosJusquaBorne).takeWhile(ratio -> ratio < borneHaute).average().orElse(Double.NaN);
 		double moyennePourEcartType = Arrays.stream(ratiosJusquaBorne).average().orElse(Double.NaN);
@@ -510,14 +557,30 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		List<GainParSeconde> gainsEleves = gains.stream().filter(gain -> gain.ratio() > borneHaute)
 				.sorted(Comparator.comparingDouble(GainParSeconde::ratio)).toList();
 		return new DistributionPointsParSeconde(ratios,
-				new PointsParSeconde(quartile1, mediane, quartile3, borneHaute, moyenne, ecartType), gains, gainsEleves);
+				new PointsParSeconde(quartile1, mediane, quartile3, borneHaute, moyenne, ecartType),
+				borneHauteStatistique, dureeMinimalePrioritaire, gains, gainsEleves);
+	}
+
+	private static double calculerCoefficientSeuilEcart(List<creerNodeEvaluationEtudiant> analyses) {
+		var durees = analyses.stream()
+				.map(analyse -> StatistiquesEvaluation.lireDureeEdition(analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION)))
+				.filter(duree -> duree != null)
+				.sorted()
+				.toList();
+		var dureesRetenues = durees.size() >= 3 ? durees.subList(1, durees.size() - 1) : durees;
+		BigDecimal totalSecondes = dureesRetenues.stream()
+				.map(duree -> BigDecimal.valueOf(duree.getSeconds()).add(BigDecimal.valueOf(duree.getNano(), 9)))
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+		// Comparer la moyenne au seuil sans arrondir les fractions de seconde.
+		BigDecimal totalAuSeuil = BigDecimal.valueOf(SEUIL_DUREE_EDITION_MOYENNE_SECONDES * dureesRetenues.size());
+		return totalSecondes.compareTo(totalAuSeuil) > 0 ? 2.5 : 2;
 	}
 
 	private static double calculerBorneHauteMinimale(double quartile1, double mediane, double quartile3) {
 		return quartile3 + Math.max(quartile3 - mediane, mediane - quartile1);
 	}
 
-	private static double calculerBorneHauteDesGains(double[] ratiosTries, double quartile3, double borneMinimale) {
+	private static double calculerBorneHauteDesGains(double[] ratiosTries, double quartile3, double borneMinimale, double coefficientEcart) {
 		if (ratiosTries.length == 0) return Double.NaN;
 		double maximum = ratiosTries[ratiosTries.length - 1];
 		if (maximum <= borneMinimale) return maximum;
@@ -534,7 +597,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 			if (precedent >= borneMinimale && nombreEcarts >= 3) {
 				double premierQuartileEcarts = quantile(ecartsTries, nombreEcarts, 0.25);
 				double troisiemeQuartileEcarts = quantile(ecartsTries, nombreEcarts, 0.75);
-				double seuilEcart = troisiemeQuartileEcarts + 2.5 * (troisiemeQuartileEcarts - premierQuartileEcarts);
+				double seuilEcart = troisiemeQuartileEcarts + coefficientEcart * (troisiemeQuartileEcarts - premierQuartileEcarts);
 				if (ecart > seuilEcart + 4 * Math.ulp(suivant)) return precedent;
 			}
 
@@ -548,24 +611,29 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 	}
 
 	private static StatistiquesEvaluation preparerStatistiquesFeedback(Notes notes, DistributionPointsParSeconde distribution,
-			List<creerNodeEvaluationEtudiant> analyses, int dureeEditionMinimale) {
+			List<creerNodeEvaluationEtudiant> analyses, List<GroupeEmpreinte> groupesEmpreintes) {
 		List<PointGain> pointsNuage = distribution.gainsParClasseur().stream()
 				.map(gain -> new PointGain(gain.ratio(), Double.parseDouble(gain.analyse().getAttributs().get("noteFinale")) == 0))
 				.toList();
 		PointsParSeconde points = pointsNuage.isEmpty() ? null : distribution.statistiques();
-		double gainPourDureeMinimale = points != null && dureeEditionMinimale > 0
-				? (double) calculNombrePointEvaluation.calculPointDansToutExercice().total() / dureeEditionMinimale
-				: Double.NaN;
 		long nombreNotesRameneesAZero = analyses.stream().filter(creerNodeEvaluationEtudiant::aUneNoteRameneeAZero).count();
+		long nombreNotesDiviseesParDeux = analyses.stream().map(creerNodeEvaluationEtudiant::getAttributs)
+				.filter(attributs -> Boolean.parseBoolean(attributs.get(creerNodeEvaluationEtudiant.ATTRIBUT_NOTE_DIVISEE_ERREURS_IDENTIQUES))
+						&& Double.parseDouble(attributs.get("noteFinale")) > 0)
+				.count();
+		List<GroupeErreurs> groupesErreurs = groupesEmpreintes.stream()
+				.map(groupe -> new GroupeErreurs(groupe.empreinte().sha256(), groupe.etudiants(),
+						groupe.empreinte().erreurs(), groupe.empreinte().nombreErreursDistinctes()))
+				.toList();
 		return new StatistiquesEvaluation(notes, points, pointsNuage, calculerPlageDureesEditionPenalisees(analyses),
-				gainPourDureeMinimale, nombreNotesRameneesAZero);
+				nombreNotesRameneesAZero, nombreNotesDiviseesParDeux, groupesErreurs);
 	}
 
 	private static PlageDureesEdition calculerPlageDureesEditionPenalisees(List<creerNodeEvaluationEtudiant> analyses) {
 		java.time.Duration minimum = null;
 		java.time.Duration maximum = null;
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
-			if (!analyse.dureeEditionCourtePenalisee()) continue;
+			if (!analyse.gainParSecondePenalise()) continue;
 			var duree = StatistiquesEvaluation.lireDureeEdition(
 					analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION));
 			if (duree == null) continue;
@@ -589,33 +657,43 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		format.setMinimumFractionDigits(3);
 		format.setMaximumFractionDigits(3);
 		double ecartInterquartile = statistiques.quartile3() - statistiques.quartile1();
+		boolean borneParDuree = distribution.dureeMinimalePrioritaire();
+		boolean borneRelevee = statistiques.borneHaute() > distribution.borneHauteStatistique();
 		String formuleBorne = "";
-		if (ecartInterquartile > 0) {
+		if (borneParDuree || borneRelevee) {
+			formuleBorne = " (total des points de l’évaluation ÷ durée minimale d’édition)";
+		} else if (ecartInterquartile > 0) {
 			double coefficient = (statistiques.borneHaute() - statistiques.quartile3()) / ecartInterquartile;
 			formuleBorne = " (Q3 + " + NumberFormat.getNumberInstance(Locale.FRANCE).format(coefficient)
 					+ " × écart interquartile)";
 		}
-		double borneMinimale = calculerBorneHauteMinimale(statistiques.quartile1(), statistiques.mediane(), statistiques.quartile3());
+		String seuilEcart = borneParDuree ? "" : "Vitesse minimale pour retenir un écart = " + format.format(
+				calculerBorneHauteMinimale(statistiques.quartile1(), statistiques.mediane(), statistiques.quartile3())) + " pt/s\n";
 		String moyenne = Double.isFinite(statistiques.moyenne()) ? format.format(statistiques.moyenne()) + " pt/s" : "Non calculable";
-		String methodeBorne = gainsEleves.isEmpty() ? "maximum observé faute d’un écart inhabituel retenu"
-				: "début du premier écart inhabituel parmi les vitesses au-dessus de Q3";
+		String ecartType = Double.isFinite(statistiques.ecartType()) ? format.format(statistiques.ecartType()) + " pt/s" : "Non calculable";
+		String methodeBorne;
+		if (borneParDuree) methodeBorne = "durée minimale d’édition prioritaire";
+		else if (borneRelevee) methodeBorne = "borne relevée selon la durée minimale d’édition";
+		else if (gainsEleves.isEmpty()) methodeBorne = "maximum observé faute d’un écart inhabituel retenu";
+		else methodeBorne = "début du premier écart inhabituel parmi les vitesses au-dessus de Q3";
 		bilan.append("""
 				Minimum = %s pt/s
 				Premier quartile (Q1) = %s pt/s
 				Médiane = %s pt/s
 				Troisième quartile (Q3) = %s pt/s
 				Moyenne = %s
-				Écart-type = %s pt/s
+				Écart-type = %s
 				Maximum = %s pt/s
-				Vitesse minimale pour retenir un écart = %s pt/s
-				Borne haute indicative%s = %s pt/s
+				%sBorne haute indicative%s = %s pt/s
 				Méthode = %s
 				Remises au-dessus de la borne haute = %d
 				""".formatted(format.format(ratios[0]), format.format(statistiques.quartile1()), format.format(statistiques.mediane()),
 				format.format(statistiques.quartile3()), moyenne,
-				format.format(statistiques.ecartType()), format.format(ratios[ratios.length - 1]),
-				format.format(borneMinimale), formuleBorne, format.format(statistiques.borneHaute()), methodeBorne, gainsEleves.size()));
-		if (!gainsEleves.isEmpty()) {
+				ecartType, format.format(ratios[ratios.length - 1]),
+				seuilEcart, formuleBorne, format.format(statistiques.borneHaute()), methodeBorne, gainsEleves.size()));
+		if (borneRelevee) {
+			bilan.append("Borne haute calculée par les sauts = ").append(format.format(distribution.borneHauteStatistique())).append(" pt/s\n");
+		} else if (!borneParDuree && !gainsEleves.isEmpty()) {
 			bilan.append("Écart retenu = ").append(format.format(statistiques.borneHaute())).append(" → ")
 					.append(format.format(gainsEleves.get(0).ratio())).append(" pt/s\n");
 		}
@@ -645,12 +723,12 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 
 	private static String bilanDesPenalitesEdition(List<creerNodeEvaluationEtudiant> analyses) {
 		List<GainParSeconde> gainsPenalises = analyses.stream()
-				.filter(creerNodeEvaluationEtudiant::dureeEditionCourtePenalisee)
+				.filter(creerNodeEvaluationEtudiant::gainParSecondePenalise)
 				.map(analyse -> new GainParSeconde(analyse, StatistiquesEvaluation.calculerPointsParSeconde(
 						analyse.getAttributs().get("pointGagner"),
 						analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION))))
 				.sorted(Comparator.comparingDouble(GainParSeconde::ratio)).toList();
-		StringBuilder bilan = new StringBuilder("Remises mises à zéro pour durée d’édition courte ou vitesse de gain élevée = ")
+		StringBuilder bilan = new StringBuilder("Remises mises à zéro pour vitesse de gain au-dessus de la borne haute = ")
 				.append(gainsPenalises.size()).append('\n');
 		NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
 		format.setMinimumFractionDigits(3);
@@ -714,6 +792,71 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return bilan.append('\n').toString();
 	}
 
+	private static void enregistrerEmpreinteErreurs(creerNodeEvaluationEtudiant analyse,
+			Map<EmpreinteErreurs, List<creerNodeEvaluationEtudiant>> remisesParEmpreinte) {
+		var attributs = analyse.getAttributs();
+		double note = Double.parseDouble(attributs.get("noteFinale"));
+		double bareme = Double.parseDouble(attributs.get("bareme"));
+		if (note == bareme || (note == 0 && !analyse.aUneNoteRameneeAZero())) return;
+
+		EmpreinteErreurs empreinte = EmpreinteErreurs.calculer(analyse);
+		analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_EMPREINTE_ERREURS, empreinte.sha256());
+		analyse.addAttribut("nombreErreurs", String.valueOf(empreinte.nombreErreursDistinctes()));
+		if (empreinte.nombreErreursDistinctes() > 0) {
+			remisesParEmpreinte.computeIfAbsent(empreinte, cle -> new ArrayList<>()).add(analyse);
+		}
+	}
+
+	private static List<GroupeEmpreinte> grouperEmpreintesIdentiques(
+			Map<EmpreinteErreurs, List<creerNodeEvaluationEtudiant>> remisesParEmpreinte) {
+		return remisesParEmpreinte.entrySet().stream()
+				.filter(groupe -> groupe.getValue().size() > 1)
+				.sorted(Map.Entry.comparingByKey(Comparator.comparingInt(EmpreinteErreurs::nombreErreursDistinctes).reversed()
+						.thenComparing(EmpreinteErreurs::sha256)))
+				.map(groupe -> new GroupeEmpreinte(groupe.getKey(), groupe.getValue()))
+				.toList();
+	}
+
+	private static void appliquerPenaliteErreursIdentiques(List<GroupeEmpreinte> groupes) {
+		for (GroupeEmpreinte groupe : groupes) {
+			if (groupe.empreinte().nombreErreursDistinctes() < MINIMUM_ERREURS_DISTINCTES_POUR_PENALITE) continue;
+			Map<NoteEtEmpreinteAttributs, List<creerNodeEvaluationEtudiant>> remisesParNoteEtEmpreinte = new HashMap<>();
+			for (creerNodeEvaluationEtudiant remise : groupe.remises()) {
+				double note = remise.noteAvantPenalites();
+				if (!Double.isFinite(note)) continue;
+				var cle = new NoteEtEmpreinteAttributs(note, EmpreinteErreurs.calculerEmpreinteAttributs(remise));
+				remisesParNoteEtEmpreinte.computeIfAbsent(cle, ignore -> new ArrayList<>()).add(remise);
+			}
+			for (List<creerNodeEvaluationEtudiant> remises : remisesParNoteEtEmpreinte.values()) {
+				long etudiants = remises.stream().map(remise -> remise.getAttributs().get("nomEtudiant")).distinct().limit(2).count();
+				if (etudiants < 2) continue;
+				for (creerNodeEvaluationEtudiant remise : remises) {
+					remise.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_NOTE_DIVISEE_ERREURS_IDENTIQUES, "true");
+					remise.calculResultatDuNode();
+				}
+			}
+		}
+	}
+
+	private static String bilanDesEmpreintes(List<GroupeEmpreinte> groupes) {
+		StringBuilder bilan = new StringBuilder("Empreintes d’erreurs identiques\n")
+				.append("Nombre de groupes = ").append(groupes.size()).append('\n');
+		for (var groupe : groupes) {
+			EmpreinteErreurs empreinte = groupe.empreinte();
+			bilan.append('\n').append(groupe.remises().size()).append(" remises, ")
+					.append(StatistiquesEvaluation.formaterErreursCommunes(empreinte.nombreErreursDistinctes(), empreinte.erreurs().size()))
+					.append('\n')
+					.append("SHA-256 = ").append(empreinte.sha256()).append('\n');
+			for (var erreur : empreinte.erreurs()) {
+				bilan.append("  ").append(erreur.critereEtValeur());
+				if (!erreur.emplacement().isBlank()) bilan.append(" — ").append(erreur.emplacement());
+				bilan.append('\n');
+			}
+			groupe.etudiants().forEach(nom -> bilan.append("  ").append(nom).append('\n'));
+		}
+		return bilan.append('\n').toString();
+	}
+
 	private static String dateModificationAnterieure(node historique, Instant debutControle) {
 		for (node modification : historique.retourneAllEnfants("office:change-info")) {
 			String valeur = valeurMeta(modification, "dc:date");
@@ -769,7 +912,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 	}
 
 	private static void signalerMetadonnees(node document, boolean metaXmlPresent, creerNodeEvaluationEtudiant analyse,
-			int dureeEditionMinimale, int dureeEvaluation) {
+			int dureeEvaluation) {
 		if (!metaXmlPresent) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_META_XML_ABSENT, "true");
 			return;
@@ -787,9 +930,6 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		}
 		if ("openpyxl".equalsIgnoreCase(valeurMeta(meta, "meta:initial-creator"))) {
 			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_CREATEUR_OPENPYXL, "true");
-		}
-		if (dureeEditionCourte(dureeEdition, dureeEditionMinimale)) {
-			analyse.addAttribut(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION_COURTE, "true");
 		}
 		ajusterProgressionPourDuree(dureeEdition, dureeEvaluation, analyse);
 	}
@@ -815,16 +955,6 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return propriete == null ? "" : propriete.getContenuAvecTousLesContenusDesEnfants().strip();
 	}
 
-	private static boolean dureeEditionCourte(String valeur, int seuilSecondes) {
-		if (seuilSecondes <= 0 || valeur.isBlank()) return false;
-		try {
-			Duration duree = DUREES_ODF.newDuration(valeur);
-			Duration seuil = DUREES_ODF.newDuration("PT" + seuilSecondes + "S");
-			return duree.getSign() >= 0 && duree.compare(seuil) == DatatypeConstants.LESSER;
-		} catch (IllegalArgumentException e) {
-			return false;
-		}
-	}
 	
 
 
@@ -842,156 +972,129 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 	}
 	
 	
+	private record EtudiantCsv(String nomComplet, String email, String identifiant) {}
+
 	/**
-	 * Ecriture du fichier CSV  sans vérification.<br>
-	 * Mais avec rechercher des identifiants des étudiants.<br>
-	 * @param ana
-	 * @param verif
-	 * @param nodeCVS
-	 * @param verification
-	 * @throws IOException
+	 * Exporte les notes avec les identifiants de la liste étudiante chargée.
 	 */
-	public static void ecritureCSV(node ana, node nodeCVS, node setting) throws IOException {
-		
-		String separator =";"; //valeur par défaut du séparteur
-		Charset encoding = StandardCharsets.UTF_8; //valeur par défaut
-		String champMoodleEmail = "adresse";
-		String champMoodleNumeroEtudiant = "identification";
-		String champPrenom = "prenom";
-		String champNom= "nom";
-		
-		if(commandes.nodeCSV==null) return ;
-		
-			node csv = commandes.nodeCSV;
-			if(csv.getAttributs().get("separator")!=null)separator = csv.getAttributs().get("separator");
-			if(csv.getAttributs().get("encoding")!=null) {
-				if(csv.getAttributs().get("encoding").equals("UFT-8")) encoding = StandardCharsets.UTF_8;
-				if(csv.getAttributs().get("encoding").equals("ISO-8859-1")) encoding = StandardCharsets.ISO_8859_1;
-				if(csv.getAttributs().get("encoding").equals("US-ASCII")) encoding = StandardCharsets.US_ASCII;
-				if(csv.getAttributs().get("encoding").equals("UTF-16")) encoding = StandardCharsets.UTF_16;
-				if(csv.getAttributs().get("encoding").equals("UTF-16BE")) encoding = StandardCharsets.UTF_16BE;
-				if(csv.getAttributs().get("encoding").equals("UTF-16LE")) encoding = StandardCharsets.UTF_16LE;
-				if(csv.getAttributs().get("email")!=null) champMoodleEmail=csv.getAttributs().get("email");
-				if(csv.getAttributs().get("id")!=null) champMoodleNumeroEtudiant=csv.getAttributs().get("id");
-				if(csv.getAttributs().get("firstname")!=null) champPrenom=csv.getAttributs().get("firstname");
-				if(csv.getAttributs().get("name")!=null) champNom=csv.getAttributs().get("name");
-			}
+	public static void ecritureCSV(node ana, node listeEtudiants, node setting) throws IOException {
+		if (listeEtudiants == null) return;
 
-		
-		Date aujourdhui = new Date();
-		Path outputFilePath = Paths.get(commandes.path + "/DateLong" + aujourdhui.getTime()+ "-Notes.csv");
-		if(commandes.fourniDossierDestination) outputFilePath = Paths.get(commandes.path +"/"+ commandes.path + "/DateLong" + aujourdhui.getTime()+ "-Notes.csv");
-		
-		if(!commandes.fourniDossierDestination) System.out.println(commandes.path +"\\DateLong" + aujourdhui.getTime()+ "-Notes.csv");
-		if(commandes.fourniDossierDestination) System.out.println(commandes.path +"\\"+ commandes.path + "\\DateLong" + aujourdhui.getTime()+ "-Notes.csv");
-		
-		BufferedWriter  fichier = Files.newBufferedWriter(outputFilePath, encoding);
-		fichier.write("prénom nom"+separator+"email"+separator+"identifiant"+separator+"note\n");
-		
-		for (int i = 0 ; i < ana.getEnfants().size() ; i++) {
-			node resultat = ana.getEnfants().get(i);
-			String identification = resultat.getAttributs().get("nomEtudiant");
-			String mail = "-";
-			String numeroEtudiant = "-";
-			double bareme = Double.parseDouble(resultat.getAttributs().get("bareme"));
-			double nbrPointTotal = Double.parseDouble(resultat.getAttributs().get("nbrPointTotal"));
-			double pointGagner = Double.parseDouble(resultat.getAttributs().get("pointGagner"));
-			double progression = calculNotesProgression.lireCoefficient(resultat.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION));
-			double note = creerNodeEvaluationEtudiant.calculNoteFinale(
-					resultat.getAttributs()::get, bareme, pointGagner, nbrPointTotal, progression);
-			
-			//** rechercher les correspondances avec le prénom et le nom de l'étudiant
-			//** correction des noms ayant des " - - " ou "- -" en "--"
-			if(identification.contains(" - - ")) identification = identification.replaceAll(" - - ", "--");
-			if(identification.contains("- -")) identification = identification.replaceAll("- -", "--");
-			if(identification.contains(" - ")) identification = identification.replaceAll(" - ", "-");
-			String[] ident = identification.split(" "); //séparateur entre le prénom et le nom par un espace
-			node A=null;
-			if(ident.length==2) {
-				A = retourneNodeByNameAttributValuePourPrenomNom(nodeCVS, "student", champPrenom, ident[0], champNom, ident[1]);
-				if(A!=null) {
-					mail = A.getAttributs().get("\"" + champMoodleEmail + "\"");
-					if(mail==null) mail = A.getAttributs().get("'"+ champMoodleEmail +"'");
-					if(mail==null) mail = A.getAttributs().get(champMoodleEmail);
-					numeroEtudiant = A.getAttributs().get("\"" + champMoodleNumeroEtudiant + "\"");
-					if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get("'" + champMoodleNumeroEtudiant + "'");
-					if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get(champMoodleNumeroEtudiant);
-				}
-			}
-			if(ident.length==3) {
-				A = retourneNodeByNameAttributValuePourPrenomNom(nodeCVS, "student", champPrenom, "\"" + ident[0] + " " + ident[1] +"\"", champNom, ident[2]);
-				if(A!=null) {
-					mail = A.getAttributs().get("\"" + champMoodleEmail + "\"");
-					if(mail==null) mail = A.getAttributs().get("'"+ champMoodleEmail +"'");
-					if(mail==null) mail = A.getAttributs().get(champMoodleEmail);
-					numeroEtudiant = A.getAttributs().get("\"" + champMoodleNumeroEtudiant + "\"");
-					if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get("'" + champMoodleNumeroEtudiant + "'");
-					if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get(champMoodleNumeroEtudiant);
-				} 
-				if(A==null) {
-					A = retourneNodeByNameAttributValuePourPrenomNom(nodeCVS, "student", champPrenom, ident[0], champNom, "\"" +ident[1] + " " + ident[2] + "\"");
-					if(A!=null) {
-						mail = A.getAttributs().get("\"" + champMoodleEmail + "\"");
-						if(mail==null) mail = A.getAttributs().get("'"+ champMoodleEmail +"'");
-						if(mail==null) mail = A.getAttributs().get(champMoodleEmail);
-						numeroEtudiant = A.getAttributs().get("\"" + champMoodleNumeroEtudiant + "\"");
-						if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get("'" + champMoodleNumeroEtudiant + "'");
-						if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get(champMoodleNumeroEtudiant);
-					}
-				}
-			}
-			if(ident.length==4) {
-				A = retourneNodeByNameAttributValuePourPrenomNom(nodeCVS, "student", champPrenom, ident[0], champNom, "\"" + ident[1] + " " + ident[2] + " " + ident[3] + "\"");
-				if(A!=null) {
-					mail = A.getAttributs().get("\"" + champMoodleEmail + "\"");
-					if(mail==null) mail = A.getAttributs().get("'"+ champMoodleEmail +"'");
-					if(mail==null) mail = A.getAttributs().get(champMoodleEmail);
-					numeroEtudiant = A.getAttributs().get("\"" + champMoodleNumeroEtudiant + "\"");
-					if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get("'" + champMoodleNumeroEtudiant + "'");
-					if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get(champMoodleNumeroEtudiant);
-				} 
-				if(A==null) {
-					A = retourneNodeByNameAttributValuePourPrenomNom(nodeCVS, "student", champPrenom, "\"" + ident[0] + " " + ident[1] +"\"", champNom, "\"" + ident[2] + " " + ident[3] + "\"");
-					if(A!=null) {
-						mail = A.getAttributs().get("\"" + champMoodleEmail + "\"");
-						if(mail==null) mail = A.getAttributs().get("'"+ champMoodleEmail +"'");
-						if(mail==null) mail = A.getAttributs().get(champMoodleEmail);
-						numeroEtudiant = A.getAttributs().get("\"" + champMoodleNumeroEtudiant + "\"");
-						if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get("'" + champMoodleNumeroEtudiant + "'");
-						if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get(champMoodleNumeroEtudiant);
-					}
-				}
-				if(A==null) {
-					A = retourneNodeByNameAttributValuePourPrenomNom(nodeCVS, "student", champPrenom, "\"" + ident[0] + " " + ident[1] + ident[2] + "\"", champNom, ident[3]);
-					if(A!=null) {
-						mail = A.getAttributs().get("\"" + champMoodleEmail + "\"");
-						if(mail==null) mail = A.getAttributs().get("'"+ champMoodleEmail +"'");
-						if(mail==null) mail = A.getAttributs().get(champMoodleEmail);
-						numeroEtudiant = A.getAttributs().get("\"" + champMoodleNumeroEtudiant + "\"");
-						if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get("'" + champMoodleNumeroEtudiant + "'");
-						if(numeroEtudiant==null) numeroEtudiant = A.getAttributs().get(champMoodleNumeroEtudiant);
-					}
-				}
-			}
-			
-			
-			fichier.write(identification + separator + mail + separator + numeroEtudiant + separator + String.valueOf(note) + "\n");
-			
+		var parametres = listeEtudiants.getAttributs();
+		String separateur = Objects.toString(parametres.get("separator"), ";");
+		Charset encodage = switch (Objects.toString(parametres.get("encoding"), "UTF-8")) {
+			case "ISO-8859-1" -> StandardCharsets.ISO_8859_1;
+			case "US-ASCII" -> StandardCharsets.US_ASCII;
+			case "UTF-16" -> StandardCharsets.UTF_16;
+			case "UTF-16BE" -> StandardCharsets.UTF_16BE;
+			case "UTF-16LE" -> StandardCharsets.UTF_16LE;
+			default -> StandardCharsets.UTF_8;
+		};
+		String champPrenom = Objects.toString(parametres.get("firstname"), "prenom");
+		String champNom = Objects.toString(parametres.get("name"), "nom");
+		String champEmail = Objects.toString(parametres.get("email"), "adresse");
+		String champId = Objects.toString(parametres.get("id"), "identification");
 
+		List<EtudiantCsv> etudiants = listeEtudiants.retourneAllEnfants("student").stream()
+				.map(etudiant -> new EtudiantCsv(
+						(lireChampEtudiantCsv(etudiant, champPrenom) + " " + lireChampEtudiantCsv(etudiant, champNom)).strip(),
+						lireChampEtudiantCsv(etudiant, champEmail), lireChampEtudiantCsv(etudiant, champId)))
+				.toList();
+		Map<String, List<EtudiantCsv>> etudiantsParNom = new HashMap<>();
+		for (EtudiantCsv etudiant : etudiants) {
+			String cle = cleNomEtudiant(etudiant.nomComplet());
+			if (!cle.isEmpty()) etudiantsParNom.computeIfAbsent(cle, ignore -> new ArrayList<>()).add(etudiant);
 		}
-		fichier.close();
-		
-		commandes.message.append("\n");
-		commandes.message.append("*-***********************");
-		commandes.message.append("\n");
-		commandes.message.append("\nLe fichier au format CSV a été généré.");
-		commandes.message.append("\n" + outputFilePath.toString());
-		commandes.message.append("\n");
-		commandes.message.append("*************************");
+
+		Set<EtudiantCsv> etudiantsAvecRemise = new HashSet<>();
+		for (int i = 0; i < EnsembleFichiers.getListeFichierods().size(); i++) {
+			if (nomClasseurRemis(i).strip().toLowerCase(Locale.ROOT).endsWith(".ods")) {
+				String nom = EnsembleFichiers.getListeNomDossier().get(i);
+				etudiantsAvecRemise.addAll(correspondancesEtudiantCsv(etudiantsParNom, nom));
+			}
+		}
+
+		String nomFichier = "DateLong" + new Date().getTime() + "-Notes.csv";
+		Path outputFilePath = commandes.fourniDossierDestination
+				? Paths.get(commandes.path + "/" + commandes.path, nomFichier)
+				: Paths.get(commandes.path, nomFichier);
+		System.out.println(outputFilePath);
+
+		try (BufferedWriter fichier = Files.newBufferedWriter(outputFilePath, encodage)) {
+			fichier.write(String.join(separateur, "prénom nom", "email", "identifiant", "note") + "\n");
+			for (node resultat : ana.getEnfants()) {
+				var attributs = resultat.getAttributs();
+				String identification = attributs.get("nomEtudiant").replace(" - - ", "--").replace("- -", "--").replace(" - ", "-");
+				List<EtudiantCsv> correspondances = correspondancesEtudiantCsv(etudiantsParNom, identification);
+				etudiantsAvecRemise.addAll(correspondances);
+				EtudiantCsv etudiant = correspondances.size() == 1 ? correspondances.get(0) : null;
+
+				double bareme = Double.parseDouble(attributs.get("bareme"));
+				double nbrPointTotal = Double.parseDouble(attributs.get("nbrPointTotal"));
+				double pointGagner = Double.parseDouble(attributs.get("pointGagner"));
+				double progression = calculNotesProgression.lireCoefficient(attributs.get(creerNodeEvaluationEtudiant.ATTRIBUT_PROGRESSION));
+				double note = creerNodeEvaluationEtudiant.calculNoteFinale(
+						attributs::get, bareme, pointGagner, nbrPointTotal, progression);
+				ecrireLigneNoteCsv(fichier, separateur, identification, etudiant, note);
+			}
+			for (EtudiantCsv etudiant : etudiants) {
+				if (!etudiantsAvecRemise.contains(etudiant)) {
+					ecrireLigneNoteCsv(fichier, separateur, etudiant.nomComplet(), etudiant, 0.0);
+				}
+			}
+		}
+
+		commandes.message.append("\n*-***********************\n\nLe fichier au format CSV a été généré.\n")
+				.append(outputFilePath).append("\n*************************");
 	}
-	
-	
-	
+
+	private static List<EtudiantCsv> correspondancesEtudiantCsv(Map<String, List<EtudiantCsv>> etudiantsParNom, String nom) {
+		List<EtudiantCsv> candidats = etudiantsParNom.getOrDefault(cleNomEtudiant(nom), List.of());
+		if (candidats.size() <= 1) return candidats;
+		List<EtudiantCsv> exacts = candidats.stream().filter(etudiant -> etudiant.nomComplet().equalsIgnoreCase(nom)).toList();
+		return exacts.isEmpty() ? candidats : exacts;
+	}
+
+	private static String cleNomEtudiant(String nom) {
+		if (nom == null) return "";
+		String texte = node.decoderEntitesXML(nom).replace("&nbsp;", " ");
+		return Normalizer.normalize(texte, Normalizer.Form.NFD).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]+", "");
+	}
+
+	private static String lireChampEtudiantCsv(node etudiant, String champ) {
+		var attributs = etudiant.getAttributs();
+		String valeur = attributs.get(champ);
+		if (valeur == null) valeur = attributs.get("\"" + champ + "\"");
+		if (valeur == null) valeur = attributs.get("'" + champ + "'");
+		if (valeur == null) return "";
+
+		String texte = node.decoderEntitesXML(valeur).strip();
+		if (texte.length() >= 2 && texte.startsWith("\"") && texte.endsWith("\"")) {
+			return texte.substring(1, texte.length() - 1).replace("\"\"", "\"");
+		}
+		if (texte.length() >= 2 && texte.startsWith("'") && texte.endsWith("'")) {
+			return texte.substring(1, texte.length() - 1);
+		}
+		return texte;
+	}
+
+	private static void ecrireLigneNoteCsv(BufferedWriter fichier, String separateur, String nom, EtudiantCsv etudiant,
+			double note) throws IOException {
+		String email = etudiant == null || etudiant.email().isBlank() ? "-" : etudiant.email();
+		String identifiant = etudiant == null || etudiant.identifiant().isBlank() ? "-" : etudiant.identifiant();
+		fichier.write(String.join(separateur, echapperChampCsv(nom, separateur), echapperChampCsv(email, separateur),
+				echapperChampCsv(identifiant, separateur), String.valueOf(note)));
+		fichier.write('\n');
+	}
+
+	private static String echapperChampCsv(String valeur, String separateur) {
+		if (valeur.contains(separateur) || valeur.contains("\"") || valeur.contains("\r") || valeur.contains("\n")) {
+			return "\"" + valeur.replace("\"", "\"\"") + "\"";
+		}
+		return valeur;
+	}
+
+
 	/**
 	 * Traitement de la durée d'édition.<br>
 	 * <br>
@@ -1020,85 +1123,6 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		note = note.replace(",", ".");
 		return note;
 	}
-	
-	private static node retourneNodeByNameAttributValuePourPrenomNom(node nod ,String nameNode, String nameAttrib1, String prenom, String nameAttrib2, String nom) {
-		
-		if(nod==null) return null;
-		if(nameNode==null) return null;
-		if(nameNode.isEmpty()) return null;
- 		if(prenom==null) return null;
-		if(prenom.isEmpty()) return null;
-		if(nameAttrib1==null) return null;
-		if(nom==null) return null;
-		if(nom.isEmpty()) return null;
-		if(nameAttrib2==null) return null;
-		
-		prenom = NetTexte(prenom);
-		nom = NetTexte(nom);
-		
-		if(nom.contains(" - - ")) nom = nom.replaceAll(" - - ", "--");
-		if(nom.contains("- -")) nom = nom.replaceAll("- -", "--");
-		if(nom.contains(" - ")) nom = nom.replaceAll(" - ", "-");
-		
-		node NewNode = null;
-		if(nod.getNameNode().equals(nameNode)) {
-			if(nod.getAttributs().get(nameAttrib1)!=null && nod.getAttributs().get(nameAttrib2)!=null) {
-				if(NetTexte(nod.getAttributs().get(nameAttrib1)).equals(prenom) && NetTexte(nod.getAttributs().get(nameAttrib2)).equals(nom) ) {
-						return nod;
-				}
-			}
-		}
-		if(nod.getEnfants().size()>0) {
-			for(int i = 0 ; i < nod.getEnfants().size() ; i++) {
-				NewNode = retourneNodeByNameAttributValuePourPrenomNom(nod.getEnfants().get(i), nameNode, nameAttrib1, prenom, nameAttrib2, nom ) ;
-				if (NewNode !=null) return NewNode;
-			}
-		}
-	
-		return NewNode;
-	}
-
-
-
-	
-	/**
-	 * Supprime les carcatères spéciaux, la pontuaction, tous les espaces, et les chiffres<br>
-	 * Bascule  le texte en minuscule.<br>
-	 * @param Le texte qui doit être nettoyé.
-	 * @return Le texte nettoyé.
-	 */
-	private static String NetTexte(String A) {
-	    if (A != null) {
-	        // Convertir en minuscules et enlever les espaces en début et fin
-	        A = A.toLowerCase().trim();
-	
-	        // Enlever les entités HTML
-	        A = A.replace("&apos;", "").replace("&quot;", "")
-	                .replace("&nbsp;", "").replace("&lt;", "")
-	                .replace("&gt;", "").replace("&amp;", "")
-	                .replace("&copy;", "").replace("&reg;", "")
-	                .replace("&euro;", "");
-	
-	        // Utiliser StringBuilder pour une meilleure performance
-	        StringBuilder sb = new StringBuilder();
-	        Pattern pt = Pattern.compile("[a-z0-9]"); // garder uniquement les lettres et chiffres
-	        Matcher match = pt.matcher(A);
-	        
-	        // Ajouter les caractères valides au StringBuilder
-	        while (match.find()) {
-	            sb.append(match.group());
-	        }
-	
-	        // Supprimer les chiffres
-	        String result = sb.toString().replaceAll("[0-9]", "");
-	
-	        return result;
-	    }
-	    return A;
-	}
-	
-
-
 	
 }
 

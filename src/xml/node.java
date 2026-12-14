@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 public class node implements Cloneable{
 
+public static final String NOM_GROUPE_POINTS = "groupePoints";
 private static final Pattern ENTITE_XML = Pattern.compile("&(amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);");
 
 protected String nameNode = "";
@@ -1046,6 +1047,12 @@ protected boolean nodeClose = false;
 		if(retourneIdentifiantNode.equals("feuille")) {
 			return retourneIdentifiantNode = retourneIdentifiantNode + " * " + this.attributs.get("nomFeuille");
 		}
+		if (NOM_GROUPE_POINTS.equals(nameNode)) {
+			String nom = decoderEntitesXML(attributs.getOrDefault("nom", ""));
+			String plage = attributs.getOrDefault("plage", "");
+			if (!nom.isBlank()) return nameNode + " * " + nom + " · " + plage;
+			return nameNode + " * " + plage + " · " + attributs.getOrDefault("attribut", "");
+		}
 		
 		if(retourneIdentifiantNode.equals("colonne")) {
 			return retourneIdentifiantNode = retourneIdentifiantNode + " * " + this.attributs.get("RefColDansClasseur");
@@ -1392,6 +1399,7 @@ protected boolean nodeClose = false;
 			List<node> listeDelete = new ArrayList<node>();
 			 boolean trouve =false;
 			 for(int i =0; i < this.enfants.size();i++) {
+				 if ("feuille".equals(nameNode) && NOM_GROUPE_POINTS.equals(this.enfants.get(i).getNameNode())) continue;
 				 if(!this.enfants.get(i).getNameNode().equals("setting")) {
 					 if(this.enfants.get(i).getAttributs().get("evaluer")!=null) {
 						 if(!this.enfants.get(i).getAttributs().get("evaluer").equalsIgnoreCase("true")) {

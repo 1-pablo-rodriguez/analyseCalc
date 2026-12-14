@@ -31,11 +31,17 @@ public class outils {
 	 * @return le node resultat.
 	 */
 	public  node Compare(String nomNode, String key , String ValeurSujet , String ValeurEtudiant){
-		if(ValeurEtudiant==null) ValeurEtudiant="";
+		return Compare(nomNode, key, ValeurSujet, ValeurEtudiant, "");
+	}
+
+	public node Compare(String nomNode, String key, String ValeurSujet, String ValeurEtudiant, String valeurSiAbsente) {
+		BaremeAttribut bareme = BaremeAttribut.lire(ValeurSujet);
+		boolean attributAbsent = ValeurEtudiant == null;
+		boolean absenceAttendue = bareme.attendAttributAbsent();
+		if (attributAbsent) ValeurEtudiant = absenceAttendue ? "Attribut absent" : valeurSiAbsente;
 		resultatNotationParComparaison resultat = new resultatNotationParComparaison(false, false, nomNode, key, ValeurSujet, ValeurEtudiant, 0, 0);
 		
 		// Recupération des points et suppression de texte ‽point.
-		BaremeAttribut bareme = BaremeAttribut.lire(ValeurSujet);
 		if (bareme.points() != null) {
 			appliquerBareme(bareme, resultat);
 			ValeurSujet = bareme.valeur();
@@ -45,6 +51,12 @@ public class outils {
 		if(resultat.isOptionnel()) {
 			return resultat.getResultat();
 		}
+		if (absenceAttendue && attributAbsent) {
+			resultat.setCorrect(true);
+			resultat.setPoint(resultat.getTotal());
+			return resultat.getResultat();
+		}
+		if (absenceAttendue && BaremeAttribut.estMarqueurAbsence(ValeurSujet)) return resultat.getResultat();
 		boolean bordure = key != null && ATTRIBUTS_BORDURE.contains(key);
 		if (bordure) {
 			ValeurSujet = normaliserBordureAbsente(ValeurSujet);
@@ -250,7 +262,13 @@ public class outils {
 
 		    String valeurSansDollars = contientSansDollars ? normaliserContientSansDollars(ValeurEtudiant) : "";
 		    boolean critereTestable = false;
+		    boolean absenceEnAlternative = contientLitteral
+		            && BaremeAttribut.lire(resultat.getResultat().getAttributs().get("valeurSujet")).attendAttributAbsent();
 		    for (String groupe : ValeurSujet.split("¦", -1)) {
+		        if (absenceEnAlternative && BaremeAttribut.estMarqueurAbsence(groupe)) {
+		            critereTestable = true;
+		            continue;
+		        }
 		        // ‡ normalise uniquement les options du groupe où il apparaît.
 		        boolean groupeNormalise = groupe.contains("‡");
 		        String valeurComparee = groupeNormalise ? valeurSansDollars : ValeurEtudiant;

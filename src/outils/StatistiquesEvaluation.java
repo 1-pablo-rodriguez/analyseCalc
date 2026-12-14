@@ -9,7 +9,25 @@ import java.util.Locale;
 
 /** Statistiques agrégées du groupe à partager dans les feedbacks. */
 public record StatistiquesEvaluation(Notes notes, PointsParSeconde pointsParSeconde, List<PointGain> pointsNuage,
-		PlageDureesEdition dureesEditionPenalisees, double gainPourDureeMinimale, long nombreNotesRameneesAZero) {
+		PlageDureesEdition dureesEditionPenalisees, long nombreNotesRameneesAZero,
+		long nombreNotesDiviseesParDeux, List<GroupeErreurs> groupesErreurs) {
+	public record GroupeErreurs(String empreinte, List<String> etudiants, List<ErreurCommune> erreurs, int nombreErreursDistinctes) {
+		public int nombreRemises() {
+			return etudiants.size();
+		}
+	}
+
+	public record ErreurCommune(String emplacement, String critere, String valeur) {
+		public String critereEtValeur() {
+			return critere + "=\"" + valeur + "\"";
+		}
+	}
+
+	public static String formaterErreursCommunes(int distinctes, int occurrences) {
+		String total = distinctes + (distinctes == 1 ? " erreur commune" : " erreurs communes distinctes");
+		return occurrences > distinctes ? total + " (" + occurrences + " occurrences)" : total;
+	}
+
 	public record Notes(double bareme, double moyenne, double mediane, double minimum, double maximum,
 			int sousLeDemiBareme, int auDessusDuDemiBareme, int auDemiBareme, List<TrancheNotes> distribution) {}
 

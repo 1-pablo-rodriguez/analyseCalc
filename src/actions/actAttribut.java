@@ -41,7 +41,7 @@ public class actAttribut extends AbstractAction{
 		
 		
 		
-		if(nbrAttribut>0) {
+		if(nbrAttribut>0 || nod.getAttributs().containsKey(listeAttributsAnalyseCalc.SUIVI_ERREUR)) {
 			if(nod.getLevel()>1 && !nod.getAllNameParents().contains("settings")) {
 				new attributs(nod,fenetres.create.getTextNodeSelect());
 			}else {

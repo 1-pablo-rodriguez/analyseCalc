@@ -2,9 +2,11 @@ package evaluer;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import calc.commandes;
@@ -19,6 +21,7 @@ public class evaluerNodesClasseurStudent {
 	
 	private creerNodeEvaluationEtudiant nAna ;
 	private node nodeEtudiant = new node();
+	private final GroupesPoints groupesPoints;
 	private final Map<node, node> sectionsCommentaires = new IdentityHashMap<>();
 	
 	/**
@@ -29,8 +32,13 @@ public class evaluerNodesClasseurStudent {
 	 * @param nodStudent
 	 */
 	public evaluerNodesClasseurStudent(creerNodeEvaluationEtudiant ana, node nodStudent) {
+		this(ana, nodStudent, GroupesPoints.lire(commandes.sujet));
+	}
+
+	evaluerNodesClasseurStudent(creerNodeEvaluationEtudiant ana, node nodStudent, GroupesPoints groupesPoints) {
 		nodeEtudiant = nodStudent;
 		nAna = ana;
+		this.groupesPoints = groupesPoints;
 		evaluerLesFeuilles();
 		evaluerLesFormatsConditionnels();
 		evaluerLesGraphics();
@@ -67,6 +75,7 @@ public class evaluerNodesClasseurStudent {
 	 * Evaluer les feuilles les unes après les autres.<br>
 	 */
 	private void evaluerLesFeuilles() {
+		Set<node> feuillesRapprochees = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (node feuilleSujet : commandes.sujet.retourneAllEnfants("feuille")) {
 			if (!feuilleSujet.isEvaluer()) {
 				continue;
@@ -75,7 +84,7 @@ public class evaluerNodesClasseurStudent {
 			String nomAvecBareme = feuilleSujet.getAttributs().get("nomFeuille");
 			int separateurBareme = nomAvecBareme == null ? -1 : nomAvecBareme.indexOf('‽');
 			String nomAttendu = separateurBareme < 0 ? nomAvecBareme : nomAvecBareme.substring(0, separateurBareme);
-			node feuilleEtudiant = trouveLaFeuilleEtudiant(nomAttendu);
+			node feuilleEtudiant = trouveLaFeuilleEtudiant(nomAttendu, feuillesRapprochees);
 
 			node anaFeuille = new node("feuille");
 			sectionsCommentaires.put(feuilleSujet, anaFeuille);
@@ -87,7 +96,7 @@ public class evaluerNodesClasseurStudent {
 			evaluerAttributs.copierSousTitres(feuilleSujet, anaFeuille);
 			nAna.addEnfant(anaFeuille);
 			if (separateurBareme >= 0) {
-				evaluerNomFeuille(nomAvecBareme, feuilleEtudiant, anaFeuille);
+				evaluerNomFeuille(feuilleSujet, nomAvecBareme, feuilleEtudiant, anaFeuille);
 			}
 			evaluerLesColonnes(feuilleSujet, feuilleEtudiant);
 			evaluerLesLignes(feuilleSujet, feuilleEtudiant);
@@ -97,11 +106,12 @@ public class evaluerNodesClasseurStudent {
 					resultat.addAttribut("point", "0");
 				}
 			}
+			groupesPoints.appliquer(feuilleSujet, anaFeuille);
 			anaFeuille.calculPoints();
 		}
 	}
 
-	private void evaluerNomFeuille(String nomAvecBareme, node feuilleEtudiant, node anaFeuille) {
+	private void evaluerNomFeuille(node feuilleSujet, String nomAvecBareme, node feuilleEtudiant, node anaFeuille) {
 		String nomEtudiant = feuilleEtudiant == null ? "Feuille introuvable" : feuilleEtudiant.getAttributs().get("nomFeuille");
 		resultatNotationParComparaison resultat = new resultatNotationParComparaison(
 			false, false, "feuille", "nomFeuille", nomAvecBareme, nomEtudiant, 0, 0
@@ -111,7 +121,7 @@ public class evaluerNodesClasseurStudent {
 			resultat.setCorrect(true);
 			resultat.setPoint(resultat.getTotal());
 		}
-		anaFeuille.addEnfant(resultat.getResultat());
+		anaFeuille.addEnfant(EmpreinteErreurs.reporterSuivi(feuilleSujet, resultat.getResultat()));
 	}
 	
 	/**
@@ -188,16 +198,19 @@ public class evaluerNodesClasseurStudent {
 			outils comparaison = new outils();
 			for (var attribut : barreSujet.getAttributs().entrySet()) {
 				if (!barreSujet.isAttributEvaluer(attribut.getKey())) continue;
+				node resultat;
 				if (barreEtudiant == null) {
-					var resultat = new resultatNotationParComparaison(false, false, "barreDeDonnees",
+					var comparaisonSansBarre = new resultatNotationParComparaison(false, false, "barreDeDonnees",
 						attribut.getKey(), attribut.getValue(), "Barre de données absente", 0, 0);
-					analyseBarre.addEnfant(comparaison.TraitePoint(attribut.getValue(), resultat).getResultat());
+					resultat = comparaison.TraitePoint(attribut.getValue(), comparaisonSansBarre).getResultat();
 				} else {
-					String valeurEtudiant = barreEtudiant.getAttributs().getOrDefault(attribut.getKey(), "Non renseigné");
-					analyseBarre.addEnfant(comparaison.Compare("barreDeDonnees", attribut.getKey(), attribut.getValue(), valeurEtudiant));
+					String valeurEtudiant = barreEtudiant.getAttributs().get(attribut.getKey());
+					resultat = comparaison.Compare("barreDeDonnees", attribut.getKey(), attribut.getValue(), valeurEtudiant, "Non renseigné");
 				}
+				analyseBarre.addEnfant(EmpreinteErreurs.reporterSuivi(barreSujet, resultat));
 			}
 			if (analyseBarre.isHasEnfant()) {
+				analyseBarre.addAttribut(EmpreinteErreurs.ATTRIBUT_SOUS_OBJET, String.valueOf(i + 1));
 				sectionsCommentaires.put(barreSujet, analyseBarre);
 				if (!evaluerAttributs.copierSousTitres(barreSujet, analyseBarre)) {
 					analyseBarre.addAttribut("titre1", "Barre de données — " + plage);
@@ -208,12 +221,7 @@ public class evaluerNodesClasseurStudent {
 	}
 	
 	
-	/**
-	 * Trouve la feuille de l'étudiant.<br>
-	 * @param nomFeuille
-	 * @return
-	 */
-	private node trouveLaFeuilleEtudiant(String nomFeuille) {
+	private node trouveLaFeuilleEtudiant(String nomFeuille, Set<node> feuillesRapprochees) {
 	    if (nomFeuille == null) {
 	        return null;
 	    }
@@ -226,14 +234,43 @@ public class evaluerNodesClasseurStudent {
 	    }
 
 	    String nomRecherche = nomFeuille.strip();
+	    String nomAvecS = nomRecherche.isEmpty() ? null : nomRecherche + "s";
+	    String nomSansS = nomRecherche.length() > 1 && nomRecherche.toLowerCase(Locale.ROOT).endsWith("s")
+	            ? nomRecherche.substring(0, nomRecherche.length() - 1) : null;
+	    node feuilleAvecS = null;
+	    node feuilleSansS = null;
 	    for (node feuille : nodeEtudiant.retourneAllEnfants("feuille")) {
 	        String nomEtudiant = feuille.getAttributs().get("nomFeuille");
-	        if (nomEtudiant != null && nomEtudiant.strip().equalsIgnoreCase(nomRecherche)) {
+	        if (nomEtudiant == null) continue;
+	        String nomNormalise = nomEtudiant.strip();
+	        if (nomNormalise.equalsIgnoreCase(nomRecherche)) {
 	            return feuille;
+	        }
+	        if (feuillesRapprochees.contains(feuille)) continue;
+	        if (feuilleAvecS == null && nomNormalise.equalsIgnoreCase(nomAvecS)) {
+	            feuilleAvecS = feuille;
+	        }
+	        if (feuilleSansS == null && nomNormalise.equalsIgnoreCase(nomSansS)) {
+	            feuilleSansS = feuille;
 	        }
 	    }
 
+	    if (feuilleSansS != null && !nomFeuilleAttendu(nomSansS)) {
+	        feuillesRapprochees.add(feuilleSansS);
+	        return feuilleSansS;
+	    }
+	    if (feuilleAvecS != null && !nomFeuilleAttendu(nomAvecS)) {
+	        feuillesRapprochees.add(feuilleAvecS);
+	        return feuilleAvecS;
+	    }
 	    return null;
+	}
+
+	private boolean nomFeuilleAttendu(String nomRecherche) {
+	    return commandes.sujet.retourneAllEnfants("feuille").stream()
+	            .filter(node::isEvaluer)
+	            .map(feuille -> BaremeAttribut.lire(feuille.getAttributs().get("nomFeuille")).valeur())
+	            .anyMatch(nom -> nom != null && nom.strip().equalsIgnoreCase(nomRecherche));
 	}
 	
 	/**

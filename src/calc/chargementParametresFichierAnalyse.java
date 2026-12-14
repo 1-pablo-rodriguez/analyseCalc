@@ -28,6 +28,8 @@ public class chargementParametresFichierAnalyse {
 		node sujet = commandes.sujet;
 		commandes.dureeEditionMinimale = lireDuree(sujet, commandes.ATTRIBUT_DUREE_EDITION_MINIMALE,
 				commandes.DUREE_EDITION_MINIMALE_PAR_DEFAUT);
+		commandes.prioriteDureeMinimaleEdition = sujet != null
+				&& Boolean.parseBoolean(sujet.getAttributs().get(commandes.ATTRIBUT_PRIORITE_DUREE_MINIMALE_EDITION));
 		commandes.dureeEvaluationMinutes = lireDuree(sujet, commandes.ATTRIBUT_DUREE_EVALUATION_MINUTES, 0);
 		commandes.controleDureeEvaluation =
 				sujet != null && Boolean.parseBoolean(sujet.getAttributs().get(commandes.ATTRIBUT_CONTROLE_DUREE_EVALUATION));

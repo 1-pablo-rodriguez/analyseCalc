@@ -114,6 +114,11 @@ public class afficheText extends JEditorPane {
 				sb.append("<li class=\"p4\"><b><u>Les attributs d'analyseCalc</u></b></li>");
 				for(int i=0; i < Lesattributsdunode.size();i++) {
 					if(listeAttributsAnalyseCalc.isAttributAnalyseCalc(Lesattributsdunode.get(i))) {
+						if (listeAttributsAnalyseCalc.SUIVI_ERREUR.equals(Lesattributsdunode.get(i))) {
+							sb.append("<li class=\"p4\"><b>").append(listeAttributsAnalyseCalc.SUIVI_ERREUR)
+									.append(" = \"").append(texteHtml(nod.getAttributs().get(listeAttributsAnalyseCalc.SUIVI_ERREUR)))
+									.append("\"</b></li>");
+						}
 						if(Lesattributsdunode.get(i).equals("allContent")) {
 							Pattern p = Pattern.compile("[1-9]$|[0-9]{2,}$");
 							Matcher m = p.matcher(nod.getAttributs().get(Lesattributsdunode.get(i)));

@@ -2055,23 +2055,29 @@ public class Classeur2 {
 		        if (currentCol > maxCol) break;
 
 		        // crée la cellule à la colonne réelle currentCol
+		        node celluleXml = cellNodes.get(idxXml);
 		        cellule newCell = new cellule(
-		                cellNodes.get(idxXml),
+		                celluleXml,
 		                String.valueOf(numeroLigne),
 		                String.valueOf(currentCol),
 		                nod,
 		                indexStudent
 		        );
-		        cellules.put(idxXml, newCell);
+		        cellules.put(cellules.size(), newCell);
 
 		        // détermine combien de colonnes cette cellule “consomme”
-		        int colSpan = 1;
-
-		        String repCol = newCell.propertiesCell.get("RepetitionColumn");
-		        if (repCol != null) colSpan = Math.max(colSpan, parseInt(repCol, 1));
-
-		        String fusCol = newCell.propertiesCell.get("FusionColumn");
-		        if (fusCol != null) colSpan = Math.max(colSpan, parseInt(fusCol, 1));
+		        int repetitions = Math.max(1, parseInt(newCell.propertiesCell.get("RepetitionColumn"), 1));
+		        int fusion = Math.max(1, parseInt(newCell.propertiesCell.get("FusionColumn"), 1));
+		        int colSpan = Math.max(repetitions, fusion);
+		        if (repetitions > 1 && fusion == 1 && (newCell.propertiesCell.containsKey("contenuCell")
+		                || newCell.propertiesCell.containsKey("Formule"))) {
+		            int derniereColonne = (int) Math.min(maxCol, (long) currentCol + repetitions - 1);
+		            for (int colonne = currentCol + 1; colonne <= derniereColonne; colonne++) {
+		                if (blocked != null && blocked[colonne]) continue;
+		                cellules.put(cellules.size(), new cellule(celluleXml, String.valueOf(numeroLigne),
+		                        String.valueOf(colonne), nod, indexStudent));
+		            }
+		        }
 
 		        // avance sur la prochaine colonne réelle
 		        currentCol += colSpan;

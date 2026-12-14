@@ -1,5 +1,6 @@
 package menu;
 
+import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 
 import actions.actAttribut;
@@ -7,6 +8,7 @@ import actions.actCoefficient;
 import actions.actCopy;
 import actions.actDeleteNode;
 import actions.actPaste;
+import fenetres.create;
 import list.listeDesNodesAllContent;
 import list.listeDesNodesPourEvaluerPage;
 import list.listeDesNodesRechercheByContenu;
@@ -29,6 +31,13 @@ public class CreatePopupMenu extends JPopupMenu{
 	public CreatePopupMenu(node nod ) {
 		
 		if(nod!=null) {
+			boolean groupePoints = node.NOM_GROUPE_POINTS.equals(nod.getNameNode());
+			if (groupePoints || "feuille".equals(nod.getNameNode())) {
+				JMenuItem groupe = new JMenuItem(groupePoints ? "Modifier le groupe de points…" : "Ajouter un groupe de points…");
+				groupe.addActionListener(e -> create.editerGroupePoints());
+				add(groupe);
+				addSeparator();
+			}
 
 
 			//**************************************************************

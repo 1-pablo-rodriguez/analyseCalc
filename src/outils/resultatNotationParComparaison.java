@@ -3,6 +3,7 @@ package outils;
 import xml.node;
 
 public class resultatNotationParComparaison  {
+		public static final String ATTRIBUT_CRITERE = "critere";
 	
 		private boolean optionnel; // 
         private boolean correct; // 
@@ -39,6 +40,7 @@ public class resultatNotationParComparaison  {
             this.resultat.getAttributs().put("optionnel",String.valueOf(optionnel));
             this.resultat.getAttributs().put("correct",String.valueOf(correct));
             this.resultat.getAttributs().put("nomNode",nomNode);
+            this.resultat.getAttributs().put(ATTRIBUT_CRITERE,description);
             this.resultat.getAttributs().put("description",description);
             this.resultat.getAttributs().put("valeurSujet",valeurSujet);
             this.resultat.getAttributs().put("valeurEtudiant",valeurEtudiant);

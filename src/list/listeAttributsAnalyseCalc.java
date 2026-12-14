@@ -1,6 +1,7 @@
 package list;
 
 public class listeAttributsAnalyseCalc {
+	public static final String SUIVI_ERREUR = "suivi_erreur";
 	
 	public listeAttributsAnalyseCalc() {
 		
@@ -15,6 +16,7 @@ public class listeAttributsAnalyseCalc {
 	public static boolean isAttributAnalyseCalc(String attribut) {
 		
 		if(attribut.equals("evaluer")) return true;
+		if(attribut.equals(SUIVI_ERREUR)) return true;
 		if(attribut.equals("menu")) return true;
 		if(attribut.equals("addmenu")) return true;
 		if(attribut.equals("saut")) return true;

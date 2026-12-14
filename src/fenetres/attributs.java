@@ -1,5 +1,7 @@
 package fenetres;
 
+import static list.listeAttributsAnalyseCalc.SUIVI_ERREUR;
+
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -137,6 +139,7 @@ public class attributs extends JFrame {
 		JPanel panelBas = new JPanel();
 		contentPane.add(panelBas, BorderLayout.SOUTH);
 		panelBas.setLayout(new FlowLayout(FlowLayout.RIGHT, 5, 5));
+		ajouterBoutonsSuiviErreurs(panelBas, nod, () -> J.refreshAffichage(nod));
 
 		JButton btnAjouter = new JButton("Ajouter un attribut");
 		panelBas.add(btnAjouter);
@@ -258,6 +261,30 @@ public class attributs extends JFrame {
 		btnAjouter.addActionListener(e -> demanderNouvelAttribut(panelCentre));
 		btnValide.addActionListener(e -> validerModifications());
 		setVisible(true);
+	}
+
+	private static void ajouterBoutonsSuiviErreurs(JPanel panneau, node nod, Runnable rafraichirAffichage) {
+		JButton activer = new JButton("Suivre les erreurs");
+		JButton retirer = new JButton("Retirer le suivi des erreurs");
+		definirInfobulleBouton(activer, "Inclure les erreurs de ce nœud dans le calcul de l’empreinte.");
+		definirInfobulleBouton(retirer, "Retirer ce nœud du suivi des erreurs pour l’empreinte.");
+		Runnable actualiserBoutons = () -> {
+			activer.setEnabled(!Boolean.parseBoolean(nod.getAttributs().get(SUIVI_ERREUR)));
+			retirer.setEnabled(nod.getAttributs().containsKey(SUIVI_ERREUR));
+		};
+		activer.addActionListener(e -> {
+			nod.addAttribut(SUIVI_ERREUR, "true");
+			actualiserBoutons.run();
+			rafraichirAffichage.run();
+		});
+		retirer.addActionListener(e -> {
+			nod.removeAttribut(SUIVI_ERREUR);
+			actualiserBoutons.run();
+			rafraichirAffichage.run();
+		});
+		actualiserBoutons.run();
+		panneau.add(activer);
+		panneau.add(retirer);
 	}
 
 	private void demanderNouvelAttribut(JPanel panneau) {

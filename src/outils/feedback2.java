@@ -14,6 +14,7 @@ import java.text.Collator;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -22,8 +23,10 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.DoubleUnaryOperator;
 
@@ -37,8 +40,10 @@ import org.w3c.dom.NodeList;
 
 import calc.commandes;
 import calcul.calculNotesProgression;
+import evaluer.GroupesPoints;
 
 import outils.StatistiquesReperes.BilanRepere;
+import outils.StatistiquesEvaluation.GroupeErreurs;
 import outils.StatistiquesEvaluation.PlageDureesEdition;
 import outils.StatistiquesEvaluation.PointGain;
 import outils.StatistiquesEvaluation.PointsParSeconde;
@@ -53,8 +58,9 @@ public class feedback2 {
         MODIFICATION_ANTERIEURE("Une date de modification est antérieure au début de l’évaluation."),
         CORRESPONDANCE_HISTORIQUE("Correspondance retrouvée chez"),
         FICHIER_IDENTIQUE("Existence d'un fichier identique parmi les fichiers remis"),
-        DUREE_EDITION_COURTE("Usage du copier-coller massif et/ou d’une IA générative."),
-        GENERATION_IA("Généré par une IA.");
+        VITESSE_GAIN_ELEVEE("Usage du copier-coller massif et/ou d’une IA générative."),
+        GENERATION_IA("Généré par une IA."),
+        NOTE_DIVISEE_ERREURS_IDENTIQUES("Le classeur est identique à un(e) autre étudiant(e) (votre note est divisé par 2).");
 
         private final String libelle;
 
@@ -76,6 +82,8 @@ public class feedback2 {
     private record NiveauTitre(String attribut, String balise, String classe) {}
 
     private static final DateTimeFormatter DATE_CREATION = DateTimeFormatter.ofPattern("dd/MM/uuuu 'à' HH:mm:ss[ XXX]");
+    private static final String MESSAGE_AUCUNE_NOTE_RAMENEE_A_ZERO =
+            "<p class=\"durees-edition-penalisees\">Aucune note n’a été ramenée à zéro.</p>\n";
     private static final String LOGO_RESULTAT = chargerLogoResultat();
     private static final byte[] SIGNATURE_PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
 
@@ -164,6 +172,7 @@ public class feedback2 {
         double note = creerNodeEvaluationEtudiant.calculNoteFinale(
                 analyse::getAttribute, bareme, pointGagner, nbrPointTotal, progressionInitiale);
         DecimalFormat df = new DecimalFormat("0.00");
+        NumberFormat formatPoints = new DecimalFormat("0");
         Set<TypeAvertissement> avertissements = EnumSet.noneOf(TypeAvertissement.class);
         BigDecimal coefficientAffiche = BigDecimal.valueOf(progression);
         if (!progressionAjustee.isBlank()) {
@@ -174,24 +183,27 @@ public class feedback2 {
             avertissements.add(TypeAvertissement.MODIFICATION_ANTERIEURE);
         }
         String correspondances = analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_CORRESPONDANCES_HISTORIQUE);
-        boolean dureeCourtePenalisee = creerNodeEvaluationEtudiant.dureeEditionCourtePenalisee(
+        boolean vitessePenalisee = creerNodeEvaluationEtudiant.gainParSecondePenalise(
                 analyse::getAttribute, bareme, pointGagner, nbrPointTotal, progressionInitiale);
-        if (dureeCourtePenalisee) {
-            avertissements.add(TypeAvertissement.DUREE_EDITION_COURTE);
+        if (vitessePenalisee) {
+            avertissements.add(TypeAvertissement.VITESSE_GAIN_ELEVEE);
         }
         if (!correspondances.isBlank()) {
             avertissements.add(TypeAvertissement.CORRESPONDANCE_HISTORIQUE);
         } else if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_FICHIER_IDENTIQUE))) {
             avertissements.add(TypeAvertissement.FICHIER_IDENTIQUE);
-        } else if (!dureeCourtePenalisee && creerNodeEvaluationEtudiant.signaleGenerationIA(analyse::getAttribute)) {
+        } else if (!vitessePenalisee && creerNodeEvaluationEtudiant.signaleGenerationIA(analyse::getAttribute)) {
             avertissements.add(TypeAvertissement.GENERATION_IA);
+        }
+        if (Boolean.parseBoolean(analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_NOTE_DIVISEE_ERREURS_IDENTIQUES))) {
+            avertissements.add(TypeAvertissement.NOTE_DIVISEE_ERREURS_IDENTIQUES);
         }
         double vitesseEtudiant = StatistiquesEvaluation.calculerPointsParSeconde(analyse.getAttribute("pointGagner"),
                 analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION));
         List<String> messages = avertissements.stream()
                 .map(type -> switch (type) {
                     case CORRESPONDANCE_HISTORIQUE -> type.libelle() + " : " + correspondances;
-                    case DUREE_EDITION_COURTE -> messageDureeEditionCourte(vitesseEtudiant);
+                    case VITESSE_GAIN_ELEVEE -> messageVitesseGainElevee(vitesseEtudiant);
                     default -> type.libelle();
                 })
                 .toList();
@@ -205,6 +217,8 @@ public class feedback2 {
         collectFeedbackElements(analyse, elements);
         List<ResultatRow> rows = new ArrayList<>();
         StatistiquesReperes statistiques = new StatistiquesReperes();
+        NodeList groupes = analyse.getElementsByTagName(GroupesPoints.BILAN);
+        Map<String, String> etiquettesGroupes = indexerEtiquettesGroupes(groupes);
 
         for (Element res : elements) {
             for (NiveauTitre niveau : NIVEAUX_TITRES) {
@@ -227,6 +241,7 @@ public class feedback2 {
             String description = res.getAttribute("description");
             String valeurEtudiant = res.getAttribute("valeurEtudiant");
             String valeurSujet = res.getAttribute("valeurSujet");
+            String groupesPointsHtml = groupesPointsPourResultat(res, etiquettesGroupes);
 
             // Retrouver les coordonnées et la feuille dans les ancêtres du résultat.
             String nomFeuille = "";
@@ -256,7 +271,7 @@ public class feedback2 {
                 parent = parent.getParentNode();
             }
 
-            rows.add(new ResultatRow(nomFeuille, refColonne + refLigne, correct, description, valeurEtudiant, valeurSujet));
+            rows.add(new ResultatRow(nomFeuille, refColonne + refLigne, correct, description, valeurEtudiant, valeurSujet, groupesPointsHtml));
         }
 
         String html = buildHtml(
@@ -266,14 +281,17 @@ public class feedback2 {
                 df.format(note),
                 df.format(bareme),
                 statistiquesEvaluation,
+                analyse.getAttribute(creerNodeEvaluationEtudiant.ATTRIBUT_EMPREINTE_ERREURS),
                 vitesseEtudiant,
                 note == 0,
-                df.format(pointGagner),
-                df.format(nbrPointTotal),
+                formatPoints.format(pointGagner),
+                formatPoints.format(nbrPointTotal),
+                construirePointsParFeuille(analyse, formatPoints),
                 commandes.noAfficheProgression ? null : new ProgressionEvaluation(progression,
                         coefficientAffiche.stripTrailingZeros().toPlainString().replace('.', ','), bareme),
                 messages,
                 informationsClasseur,
+                groupes,
                 statistiques.bilans(),
                 rows
         );
@@ -281,8 +299,8 @@ public class feedback2 {
         return new FeedbackHtml(html, avertissements);
     }
 
-    private static String messageDureeEditionCourte(double ratio) {
-        String message = TypeAvertissement.DUREE_EDITION_COURTE.libelle();
+    private static String messageVitesseGainElevee(double ratio) {
+        String message = TypeAvertissement.VITESSE_GAIN_ELEVEE.libelle();
         return Double.isFinite(ratio)
                 ? message + " — Vitesse de gain des points (" + formatPointsParSeconde().format(ratio) + " pt/s)"
                 : message;
@@ -313,6 +331,126 @@ public class feedback2 {
         }
     }
 
+    private static String construirePointsParFeuille(Element analyse, NumberFormat format) {
+        StringBuilder lignes = new StringBuilder();
+        NodeList feuilles = analyse.getElementsByTagName("feuille");
+        for (int i = 0; i < feuilles.getLength(); i++) {
+            Element feuille = (Element) feuilles.item(i);
+            double total = parseDoubleSafe(feuille.getAttribute("nbrPointTotal"), Double.NaN);
+            double gagnes = parseDoubleSafe(feuille.getAttribute("pointGagner"), Double.NaN);
+            if (!Double.isFinite(total) || !Double.isFinite(gagnes)) {
+                total = 0;
+                gagnes = 0;
+                NodeList resultats = feuille.getElementsByTagName("resultat");
+                for (int j = 0; j < resultats.getLength(); j++) {
+                    Element resultat = (Element) resultats.item(j);
+                    total += parseDoubleSafe(resultat.getAttribute("total"), 0);
+                    gagnes += parseDoubleSafe(resultat.getAttribute("point"), 0);
+                }
+            }
+            if (total <= 0) continue;
+
+            String nom = feuille.getAttribute("nomFeuille");
+            if (nom.isBlank()) nom = "Feuille " + (i + 1);
+            ajouterInformation(lignes, escapeHtml(nom), format.format(gagnes) + " / " + format.format(total));
+        }
+        return lignes.isEmpty() ? "" : "<dl class=\"points-par-feuille\" aria-label=\"Points par feuille\">\n" + lignes + "</dl>";
+    }
+
+    private static String ancreGroupePoints(int indice) {
+        return "groupe-points-" + (indice + 1);
+    }
+
+    private static String carreGroupePoints(int indice) {
+        double teinte = (212 + 137.507764 * indice) % 360;
+        return "<span class=\"groupe-points-couleur\" aria-hidden=\"true\" style=\"--couleur-groupe: hsl("
+                + teinte + " 66% 38%)\"></span>";
+    }
+
+    private static Map<String, String> indexerEtiquettesGroupes(NodeList groupes) {
+        Map<String, String> etiquettes = new HashMap<>();
+        for (int i = 0; i < groupes.getLength(); i++) {
+            Element groupe = (Element) groupes.item(i);
+            String identifiant = groupe.getAttribute(GroupesPoints.ATTRIBUT_IDENTIFIANT);
+            if (identifiant.isEmpty()) continue;
+            String nom = groupe.getAttribute("nom");
+            String libelle = nom.isBlank() ? groupe.getAttribute("plage") : nom;
+            etiquettes.put(identifiant, "<span class=\"groupe-points-etiquette\">"
+                    + carreGroupePoints(i) + escapeHtml(libelle) + "</span>");
+        }
+        return etiquettes;
+    }
+
+    private static String groupesPointsPourResultat(Element resultat, Map<String, String> etiquettes) {
+        String identifiants = resultat.getAttribute(GroupesPoints.ATTRIBUT_IDENTIFIANTS_RESULTAT);
+        String libelle = resultat.getAttribute(GroupesPoints.ATTRIBUT_RESULTAT);
+        if (identifiants.isBlank()) return escapeHtml(libelle);
+
+        StringBuilder html = new StringBuilder();
+        for (String identifiant : identifiants.split(" ")) {
+            String etiquette = etiquettes.get(identifiant);
+            if (etiquette == null) return escapeHtml(libelle);
+            html.append(etiquette);
+        }
+        return html.toString();
+    }
+
+    private static void ajouterBilanDesGroupes(StringBuilder html, NodeList groupes) {
+        if (groupes.getLength() == 0) return;
+
+        html.append("""
+              <details class="card groupes-points section-repliable" aria-labelledby="titre-groupes-points">
+                <summary><h2 class="title" id="titre-groupes-points" tabindex="-1">Groupes de points · Tout ou rien</h2></summary>
+                <p class="groupes-points-consigne"><strong>Toutes les cellules d’un groupe doivent réussir chaque critère indiqué pour obtenir les points du groupe.</strong></p>
+            """);
+        NodeList partages = groupes.item(0).getOwnerDocument().getElementsByTagName(GroupesPoints.BILAN_PARTAGE);
+        if (partages.getLength() > 0) {
+            long pointsPartages = 0;
+            long totalPartage = 0;
+            for (int i = 0; i < partages.getLength(); i++) {
+                Element bilan = (Element) partages.item(i);
+                pointsPartages += Integer.parseInt(bilan.getAttribute("point"));
+                totalPartage += Integer.parseInt(bilan.getAttribute("total"));
+            }
+            html.append("<p><strong>Points communs aux groupes</strong> — ").append(pointsPartages)
+                    .append(" / ").append(totalPartage).append(" points</p>\n");
+            html.append("<p>Un critère commun rapporte ses points une seule fois dès qu’un de ses groupes est validé.</p>\n");
+        }
+        html.append("<ul class=\"groupes-points-liste\" role=\"list\">\n");
+        for (int i = 0; i < groupes.getLength(); i++) {
+            Element groupe = (Element) groupes.item(i);
+            Element feuille = (Element) groupe.getParentNode();
+            String reussites = groupe.getAttribute("reussites");
+            String nombreCellules = groupe.getAttribute("nombreCellules");
+            String attributs = groupe.getAttribute("attribut");
+            String nom = groupe.getAttribute("nom");
+            String emplacement = "<strong class=\"groupe-points-feuille\">Feuille " + escapeHtml(feuille.getAttribute("nomFeuille"))
+                    + "</strong> · <code>" + escapeHtml(groupe.getAttribute("plage")) + "</code>";
+            boolean reussi = reussites.equals(nombreCellules);
+            html.append("<li>\n<h3 id=\"").append(ancreGroupePoints(i)).append("\" tabindex=\"-1\">")
+                    .append(carreGroupePoints(i)).append(nom.isBlank() ? emplacement : escapeHtml(nom)).append("</h3>\n");
+            if (!nom.isBlank()) html.append("<p>").append(emplacement).append("</p>\n");
+            html.append("<p>");
+            String total = groupe.getAttribute("total");
+            if (!"0".equals(total)) {
+                html.append("<strong class=\"").append(reussi ? "ok" : "ko").append("\">")
+                        .append(escapeHtml(groupe.getAttribute("point"))).append(" / ").append(escapeHtml(total))
+                        .append(" points</strong> · ");
+            }
+            html.append("""
+                    %s / %s cellules validées</p>
+                    <p>%s <code>%s</code></p>
+                """.formatted(escapeHtml(reussites), escapeHtml(nombreCellules),
+                    attributs.contains(",") ? "Attributs évalués" : "Attribut évalué", escapeHtml(attributs)));
+            String echecs = groupe.getAttribute("echecs");
+            if (!echecs.isBlank()) {
+                html.append("<p>Cellules en échec — <code>").append(escapeHtml(echecs)).append("</code></p>\n");
+            }
+            html.append("</li>\n");
+        }
+        html.append("</ul>\n</details>\n");
+    }
+
     private static String buildHtml(
             String titreEvaluation,
             String nomEtudiant,
@@ -320,13 +458,16 @@ public class feedback2 {
             String note,
             String bareme,
             StatistiquesEvaluation statistiquesEvaluation,
+            String empreinteErreurs,
             double vitesseEtudiant,
             boolean noteNulle,
             String pointGagner,
             String nbrPointTotal,
+            String pointsParFeuille,
             ProgressionEvaluation progressionEvaluation,
             List<String> avertissements,
             InformationsClasseur informationsClasseur,
+            NodeList groupes,
             List<BilanRepere> reperes,
             List<ResultatRow> rows
     ) {
@@ -349,11 +490,11 @@ public class feedback2 {
                   border: 1px solid #70b1e6; border-radius: 9px;
                 }
                 .commandes-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-                .commandes-feedback .retour-resultat, .commandes-feedback summary, .taille-texte button {
+                .commandes-feedback .retour-resultat, .commandes-feedback summary, .commandes-feedback button {
                   padding: .4rem .55rem; border: 1px solid #b6cce6; border-radius: 6px; background: #fff;
                   color: inherit; font: inherit; font-weight: 700; cursor: pointer;
                 }
-                .taille-texte:not([hidden]) { display: flex; gap: .25rem; }
+                .taille-texte:not([hidden]), .commandes-sections:not([hidden]) { display: flex; flex-wrap: wrap; gap: .25rem; }
                 .taille-texte button:disabled { opacity: .5; cursor: default; }
                 .menu-titres { position: relative; }
                 .commandes-feedback .menu-titres summary {
@@ -387,7 +528,7 @@ public class feedback2 {
                 .menu-titres .titre2 a { padding-inline-start: 1.4rem; }
                 .menu-titres .titre3 a { padding-inline-start: 2.2rem; }
                 .navigation-feedback a:hover, .navigation-feedback a:focus-visible,
-                .taille-texte button:hover:not(:disabled) {
+                .commandes-feedback button:hover:not(:disabled) {
                   background: #f3f7fd; text-decoration: underline;
                 }
                 @media print {
@@ -416,7 +557,7 @@ public class feedback2 {
                 .resultat-note { background: #f3f7fd; }
                 .resultat-points { background: #f8fbff; }
                 .resultat-chiffres { margin: 0; font-variant-numeric: tabular-nums; }
-                .resultat-note-ligne { position: relative; display: flex; align-items: center; gap: 8px; }
+                .resultat-note-ligne { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
                 .note-information { align-self: stretch; }
                 .note-information summary { display: grid; align-items: center; height: 100%; list-style: none; cursor: pointer; }
                 .note-information summary::-webkit-details-marker { display: none; }
@@ -435,7 +576,31 @@ public class feedback2 {
                 .statistiques-panneau dl:last-child { margin-bottom: 0; }
                 .statistiques-panneau dl div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
                 .statistiques-panneau dd { margin: 0; text-align: right; white-space: nowrap; }
-                .vitesse-etudiant { margin: 0 0 10px; }
+                .relations-erreurs p { margin: 0 0 .75rem; }
+                .groupes-erreurs { display: grid; gap: .55rem; }
+                .groupe-erreurs {
+                  margin: 0; padding: .6rem .75rem; border: 1px solid #dcd1e9;
+                  border-radius: .5rem; background: #faf8fd;
+                }
+                .groupe-erreurs-personnel { border-color: #297367; background: #f0faf7; }
+                .groupe-erreurs figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; }
+                .groupe-erreurs figcaption strong { color: #493360; }
+                .groupe-erreurs figcaption .groupe-erreurs-etudiant { color: #176557; }
+                .groupe-erreurs svg { display: block; width: 100%; max-width: 24rem; height: auto; margin: .2rem auto 0; }
+                .groupe-erreurs-membres {
+                  margin: .25rem 0 .65rem; padding: .5rem .65rem; border-inline-start: 2px solid #297367;
+                  background: #fff; overflow-wrap: anywhere;
+                }
+                .groupe-erreurs-membres ul { margin: .2rem 0 0; padding-inline-start: 1.15rem; }
+                .groupe-erreurs-details { margin: .25rem 0 0; padding-inline-start: 1.15rem; overflow-wrap: anywhere; }
+                .groupe-erreurs-details li + li { margin-top: .25rem; }
+                .groupe-erreurs-details code { white-space: pre-wrap; }
+                .groupe-erreurs-emplacement { color: #4a6070; }
+                .erreurs-liens { fill: none; stroke: #8b75a5; stroke-width: 1.3; }
+                .erreurs-centre { fill: #fff; stroke: #624382; stroke-width: 2; }
+                .erreurs-remise { fill: #624382; stroke: #fff; stroke-width: 1.5; }
+                .erreurs-remise-personnelle { fill: #176557; stroke: #fff; stroke-width: 2; }
+                .vitesse-etudiant, .durees-edition-penalisees { margin: 0 0 10px; }
                 .histogramme-notes { margin: 12px 0; }
                 .histogramme-notes figcaption { margin-bottom: 6px; font-size: 1rem; font-weight: 700; }
                 .histogramme-notes figcaption span { display: block; color: #4a6070; font-size: .78rem; font-weight: 400; }
@@ -463,9 +628,11 @@ public class feedback2 {
                 .gains-point:hover { fill: #1a406d; stroke: #123457; }
                 .gains-point-rouge { fill: #b42318; }
                 .gains-point-rouge:hover { fill: #8e1c14; stroke: #8e1c14; }
-                .gains-quartile3-ecart-type { stroke: #52779e; stroke-width: 1.5; stroke-dasharray: 2 3; }
                 .gains-borne { stroke: #624382; stroke-width: 1.5; stroke-dasharray: 5 4; }
-                .gains-duree-minimale { stroke: #28796e; stroke-width: 1.5; stroke-dasharray: 4 3; }
+                .gains-graphique .gains-borne-valeur {
+                  fill: #624382; font-size: 11px; font-weight: 700;
+                  paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round;
+                }
                 .progression-panneau p { margin: 0 0 8px; }
                 .progression-panneau figure { margin: 8px 0; }
                 .progression-graphique, .gains-graphique { display: block; width: 100%; height: auto; }
@@ -487,6 +654,10 @@ public class feedback2 {
                 .resultat-bareme { color: #4a6070; font-size: 1rem; }
                 .resultat-progression { margin: 4px 0 0; color: #4a6070; font-size: .8rem; overflow-wrap: anywhere; }
                 .resultat-points .resultat-chiffres { font-size: 1.15rem; font-weight: 650; }
+                .points-par-feuille { margin: .65rem 0 0; padding-top: .35rem; border-top: 1px solid #b6cce6; }
+                .points-par-feuille > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .65rem; padding: .2rem 0; }
+                .points-par-feuille dt { overflow-wrap: anywhere; min-width: 0; }
+                .points-par-feuille dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
                 .resultat-avertissement { margin: 8px 0 0; border-left: 2px solid #b42318; padding-left: 9px; }
                 .resultat-explication { margin: 12px 0 0; }
                 .classeur-informations { margin-top: 16px; padding-top: 14px; border-top: 1px solid #b6cce6; }
@@ -498,6 +669,27 @@ public class feedback2 {
                 .classeur-metadonnees > div:nth-child(-n+2) { grid-column: 1 / -1; }
                 .classeur-metadonnees dt { color: #4a6070; font-weight: 650; }
                 .classeur-metadonnees dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+                .groupes-points {
+                  background: #ffe8ad; border-color: #bf8730; border-top: 4px solid #a56312; color: #452b11;
+                }
+                .groupes-points p { margin: .35rem 0 0; }
+                .groupes-points-consigne { color: #9c2018; }
+                .groupes-points-liste { display: grid; gap: .65rem; list-style: none; padding: 0; margin: .8rem 0 0; }
+                .groupes-points-liste li {
+                  background: #fffaf0; border: 1px solid #d6aa59; border-radius: 8px; padding: .65rem .85rem;
+                  overflow-wrap: anywhere;
+                }
+                .groupes-points-liste h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+                .groupe-points-feuille {
+                  display: inline-block; padding: .08em .4em; border-radius: 4px; background: #dceaf9; color: #173c65;
+                }
+                .groupe-points-couleur {
+                  display: inline-block; box-sizing: border-box; inline-size: .73em; block-size: .73em;
+                  margin-inline-end: .38em; border: 1px solid #0006; background: var(--couleur-groupe);
+                }
+                .groupe-points-etiquette { display: block; }
+                .groupe-points-etiquette + .groupe-points-etiquette { margin-block-start: .2em; }
+                .groupes-points :target { outline: 2px solid #925818; outline-offset: 3px; border-radius: 3px; }
                 .reussite-repere { background-color: #eae2f5; border-color: #cdbce2; color: #493360; }
                 .reussite-repere h2 { color: #624382; }
                 .reperes-liste { margin: 0; }
@@ -543,6 +735,19 @@ public class feedback2 {
                 }
                 .section-subtitle { margin: 20px 0 10px; font-size: calc(7rem / 6); font-weight: bold; }
                 .section-title-level3 { margin: 16px 0 8px; font-size: 1rem; font-weight: normal; }
+                .section-titre1 { margin-block-start: 1.5rem; }
+                .section-repliable > summary {
+                  display: flex; align-items: first baseline; gap: .6rem; list-style: none; cursor: pointer;
+                }
+                .section-repliable > summary::-webkit-details-marker { display: none; }
+                .section-repliable > summary::before {
+                  content: ""; flex: none; width: .43em; height: .43em;
+                  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg);
+                }
+                .section-repliable[open] > summary::before { transform: translateY(-.1em) rotate(45deg); }
+                .section-repliable[open] > summary { margin-block-end: .65rem; }
+                .section-repliable > summary > h2 { margin: 0; overflow-wrap: anywhere; }
+                .section-repliable > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
                 .commentaire { white-space: pre-wrap; overflow-wrap: anywhere; }
                 .commentaire-image { display: block; max-width: 100%; height: auto; margin: .6rem 0 1rem; }
                 .commentaire-image-seule { margin-block-end: 2rem; }
@@ -551,7 +756,7 @@ public class feedback2 {
             <body>
             """);
 
-        ajouterNavigation(sb, titreEvaluation, rows);
+        ajouterNavigation(sb, titreEvaluation, rows, groupes);
 
         StringBuilder alerteHtml = new StringBuilder();
         for (String avertissement : avertissements) {
@@ -584,6 +789,7 @@ public class feedback2 {
                       %s
                       %s
                       %s
+                      %s
                     </div>
                     %s
                     %s
@@ -591,6 +797,7 @@ public class feedback2 {
                   <div class="resultat-points">
                     <span class="resultat-libelle">Points</span>
                     <p class="resultat-chiffres">%s / %s</p>
+                    %s
                   </div>
                 </div>
                 <p class="muted resultat-explication">%s</p>
@@ -600,13 +807,15 @@ public class feedback2 {
             """.formatted(escapeHtml(nomEtudiant), LOGO_RESULTAT, escapeHtml(dateFeedback), escapeHtml(note), escapeHtml(bareme),
                 construireStatistiquesEvaluation(statistiquesEvaluation),
                 construireStatistiquesGains(statistiquesEvaluation, vitesseEtudiant, noteNulle),
+                construireRelationsErreurs(statistiquesEvaluation, empreinteErreurs),
                 construireAideProgression(progressionEvaluation),
                 coefficientHtml, alerteHtml,
-                escapeHtml(pointGagner), escapeHtml(nbrPointTotal), explicationNote));
+                escapeHtml(pointGagner), escapeHtml(nbrPointTotal), pointsParFeuille, explicationNote));
         ajouterInformation(sb, "Fichier remis :", informationsClasseur.nomFichier());
         ajouterInformation(sb, "Généré par :", informationsClasseur.generateur());
         ajouterInformation(sb, "Date de création :", informationsClasseur.dateCreation());
         sb.append("      </dl>\n    </section>\n  </section>\n");
+        ajouterBilanDesGroupes(sb, groupes);
         ajouterBilanDesReperes(sb, reperes);
 
         sb.append("""
@@ -615,6 +824,8 @@ public class feedback2 {
             """);
 
         boolean tableOuverte = false;
+        boolean sectionTitre1Ouverte = false;
+        boolean afficherGroupes = groupes.getLength() > 0;
         for (ResultatRow r : rows) {
             if (r.texte != null) {
                 if (tableOuverte) {
@@ -632,10 +843,18 @@ public class feedback2 {
                         sb.append("<p class=\"commentaire\">").append(escapeHtml(r.texte)).append("</p>\n");
                     }
                 } else {
+                    boolean titre1 = "titre1".equals(r.niveauTitre.attribut());
+                    if (titre1) {
+                        if (sectionTitre1Ouverte) sb.append("</details>\n");
+                        sb.append("<details class=\"section-repliable section-titre1\">\n<summary>");
+                        sectionTitre1Ouverte = true;
+                    }
                     String balise = r.niveauTitre.balise();
                     sb.append('<').append(balise).append(" class=\"").append(r.niveauTitre.classe()).append('"')
                         .append(" id=\"").append(r.ancreTitre).append("\" tabindex=\"-1\">")
-                        .append(escapeHtml(r.texte)).append("</").append(balise).append(">\n");
+                        .append(escapeHtml(r.texte)).append("</").append(balise).append('>');
+                    if (titre1) sb.append("</summary>");
+                    sb.append('\n');
                 }
                 continue;
             }
@@ -651,6 +870,9 @@ public class feedback2 {
 					  <th>description</th>
 					  <th>valeurEtudiant</th>
 					  <th>valeurSujet</th>
+            """);
+                if (afficherGroupes) sb.append("<th>GroupePoints</th>\n");
+                sb.append("""
 					</tr>
                   </thead>
                   <tbody>
@@ -666,12 +888,14 @@ public class feedback2 {
             sb.append("  <td class=\"wrap\">").append(escapeHtml(r.description)).append("</td>\n");
             sb.append("  <td class=\"wrap\"><code>").append(escapeHtml(r.valeurEtudiant)).append("</code></td>\n");
             sb.append("  <td class=\"wrap\"><code>").append(escapeHtml(r.valeurSujet)).append("</code></td>\n");
+            if (afficherGroupes) sb.append("  <td class=\"wrap\">").append(r.groupesPointsHtml).append("</td>\n");
             sb.append("</tr>\n");
         }
 
         if (tableOuverte) {
             sb.append("</tbody></table></div>\n");
         }
+        if (sectionTitre1Ouverte) sb.append("</details>\n");
         sb.append("""
               </div>
             </body>
@@ -681,7 +905,7 @@ public class feedback2 {
         return sb.toString();
     }
 
-    private static void ajouterNavigation(StringBuilder sb, String titreEvaluation, List<ResultatRow> rows) {
+    private static void ajouterNavigation(StringBuilder sb, String titreEvaluation, List<ResultatRow> rows, NodeList groupes) {
         List<ResultatRow> titres = rows.stream().filter(ligne -> ligne.niveauTitre != null).toList();
         sb.append("  <header class=\"navigation-feedback\" id=\"navigation-feedback\">\n");
         if (!titreEvaluation.isEmpty()) {
@@ -691,12 +915,26 @@ public class feedback2 {
                 <nav class="commandes-feedback" aria-label="Navigation du feedback">
                   <a class="retour-resultat" href="#titre-resultat">Sommaire</a>
             """);
-        if (!titres.isEmpty()) {
+        if (!titres.isEmpty() || groupes.getLength() > 0) {
             sb.append("""
                       <details id="sommaire-feedback" class="menu-titres">
                         <summary>Titres</summary>
                         <ul role="list">
                 """);
+            if (groupes.getLength() > 0) {
+                sb.append("          <li class=\"titre1\"><a href=\"#titre-groupes-points\">Groupes de points</a></li>\n");
+                for (int i = 0; i < groupes.getLength(); i++) {
+                    Element groupe = (Element) groupes.item(i);
+                    Element feuille = (Element) groupe.getParentNode();
+                    String nom = groupe.getAttribute("nom");
+                    sb.append("          <li class=\"titre2\"><a href=\"#").append(ancreGroupePoints(i)).append("\">");
+                    if (!nom.isBlank()) sb.append(escapeHtml(nom)).append(" · ");
+                    sb.append(escapeHtml(feuille.getAttribute("nomFeuille"))).append(" · ")
+                        .append(escapeHtml(groupe.getAttribute("plage")));
+                    if (nom.isBlank()) sb.append(" · ").append(escapeHtml(groupe.getAttribute("attribut")));
+                    sb.append("</a></li>\n");
+                }
+            }
             for (ResultatRow titre : titres) {
                 sb.append("          <li class=\"").append(titre.niveauTitre.attribut()).append("\"><a href=\"#")
                     .append(titre.ancreTitre).append("\">").append(escapeHtml(titre.texte)).append("</a></li>\n");
@@ -704,6 +942,10 @@ public class feedback2 {
             sb.append("        </ul>\n      </details>\n");
         }
         sb.append("""
+                  <div class="commandes-sections" id="commandes-sections" role="group" aria-label="Affichage des sections" hidden>
+                    <button type="button" id="replier-sections">Tout replier</button>
+                    <button type="button" id="developper-sections">Tout développer</button>
+                  </div>
                   <div class="taille-texte" role="group" aria-label="Taille du texte" hidden>
                     <button type="button" id="texte-plus-petit" aria-label="Diminuer la taille du texte" title="Diminuer la taille du texte">A−</button>
                     <button type="button" id="texte-plus-grand" aria-label="Augmenter la taille du texte" title="Augmenter la taille du texte">A+</button>
@@ -715,7 +957,10 @@ public class feedback2 {
               if (sommaire) {
                 sommaire.addEventListener('toggle', ajusterDecalage);
                 sommaire.addEventListener('click', event => {
-                  if (event.target.closest('a')) sommaire.open = false;
+                  const lien = event.target.closest('a[href^="#"]');
+                  if (!lien) return;
+                  ouvrirSection(lien.hash);
+                  sommaire.open = false;
                 });
                 sommaire.addEventListener('keydown', event => {
                   if (event.key === 'Escape' && sommaire.open) {
@@ -726,6 +971,29 @@ public class feedback2 {
                 document.addEventListener('click', event => {
                   if (sommaire.open && !sommaire.contains(event.target)) sommaire.open = false;
                 });
+              }
+              window.addEventListener('hashchange', () => ouvrirSection(location.hash));
+              document.addEventListener('DOMContentLoaded', () => {
+                const sections = document.querySelectorAll('details.section-repliable');
+                if (sections.length) {
+                  document.getElementById('replier-sections').addEventListener('click', () => {
+                    sections.forEach(section => { section.open = false; });
+                  });
+                  document.getElementById('developper-sections').addEventListener('click', () => {
+                    sections.forEach(section => { section.open = true; });
+                  });
+                  document.getElementById('commandes-sections').hidden = false;
+                  ajusterDecalage();
+                }
+                ouvrirSection(location.hash)?.scrollIntoView();
+              });
+
+              function ouvrirSection(fragment) {
+                const cible = document.getElementById(fragment.slice(1));
+                const section = cible?.closest('details.section-repliable');
+                if (!section) return;
+                section.open = true;
+                return cible;
               }
 
               const racine = document.documentElement;
@@ -768,8 +1036,8 @@ public class feedback2 {
                 .sorted(Comparator.comparing(BilanRepere::nom, ordreAlphabetique))
                 .toList();
         sb.append("""
-              <section class="card reussite-repere" aria-labelledby="titre-reperes">
-                <h2 class="title" id="titre-reperes">Réussite par repère</h2>
+              <details class="card reussite-repere section-repliable" aria-labelledby="titre-reperes">
+                <summary><h2 class="title" id="titre-reperes" tabindex="-1">Réussite par repère</h2></summary>
                 <dl class="reperes-liste">
             """);
         for (BilanRepere repere : reperesTries) {
@@ -780,7 +1048,7 @@ public class feedback2 {
                     .append(repere.reussites()).append(" / ").append(repere.total())
                     .append("</span></span></dd></div>\n");
         }
-        sb.append("    </dl>\n  </section>\n");
+        sb.append("    </dl>\n  </details>\n");
     }
 
     private static String construireStatistiquesEvaluation(StatistiquesEvaluation statistiques) {
@@ -791,6 +1059,8 @@ public class feedback2 {
                   <div class="note-panneau statistiques-panneau" tabindex="0" role="region" aria-labelledby="titre-statistiques-classeurs">
                     <h3 id="titre-statistiques-classeurs">Statistique sur l’ensemble des classeurs remis par les étudiants</h3>
                 """);
+        panneau.append(statistiques.nombreNotesRameneesAZero() == 0 ? MESSAGE_AUCUNE_NOTE_RAMENEE_A_ZERO
+                : construirePlageDureesPenalisees(statistiques.dureesEditionPenalisees()));
         var notes = statistiques.notes();
         if (notes == null) {
             panneau.append("<p>Aucune note calculée.</p>\n");
@@ -821,6 +1091,18 @@ public class feedback2 {
                   <div class="note-panneau statistiques-panneau" tabindex="0" role="region" aria-labelledby="titre-statistiques-gains">
                     <h3 id="titre-statistiques-gains">Statistique sur l’ensemble des classeurs remis par les étudiants sur le nombre de points gagnés par seconde d’édition</h3>
                 """);
+        var durees = statistiques.dureesEditionPenalisees();
+        long nombreNotesRameneesAZero = statistiques.nombreNotesRameneesAZero();
+        if (nombreNotesRameneesAZero == 0) {
+            panneau.append(MESSAGE_AUCUNE_NOTE_RAMENEE_A_ZERO);
+        } else if (durees != null) {
+            Duration maximum = durees.maximum();
+            boolean borneStricte = maximum.getSeconds() < Long.MAX_VALUE;
+            Duration borne = borneStricte ? Duration.ofSeconds(maximum.getSeconds() + 1) : maximum;
+            String comparaison = borneStricte ? "inférieure à " : "inférieure ou égale à ";
+            panneau.append(construireMessageDureesPenalisees(comparaison + "<u>"
+                    + StatistiquesEvaluation.formaterDureeEdition(borne) + "</u>"));
+        }
         var points = statistiques.pointsParSeconde();
         NumberFormat format = formatPointsParSeconde();
         panneau.append("<p class=\"vitesse-etudiant\">Votre vitesse de gain — ");
@@ -835,11 +1117,11 @@ public class feedback2 {
             panneau.append("Non calculable");
         }
         panneau.append("</p>\n");
-        String bilanNotesZero = "Classeurs dont la note a été ramenée à zéro — <strong>"
-                + statistiques.nombreNotesRameneesAZero() + "</strong>";
+        String bilanNotesZero = nombreNotesRameneesAZero == 0 ? ""
+                : "Classeurs dont la note a été ramenée à zéro — <strong>" + nombreNotesRameneesAZero + "</strong>";
         if (points == null) {
             panneau.append("<p>Aucune durée d’édition exploitable.</p>\n");
-            panneau.append("<p>").append(bilanNotesZero).append("</p>\n");
+            if (!bilanNotesZero.isEmpty()) panneau.append("<p>").append(bilanNotesZero).append("</p>\n");
         } else {
             panneau.append("<dl>\n");
             ajouterInformation(panneau, "Q1", format.format(points.quartile1()) + " pt/s");
@@ -847,13 +1129,104 @@ public class feedback2 {
             ajouterInformation(panneau, "Q3", format.format(points.quartile3()) + " pt/s");
             ajouterInformation(panneau, "Moyenne",
                     Double.isFinite(points.moyenne()) ? format.format(points.moyenne()) + " pt/s" : "Non calculable");
-            ajouterInformation(panneau, "Écart-type", format.format(points.ecartType()) + " pt/s");
+            ajouterInformation(panneau, "Écart-type",
+                    Double.isFinite(points.ecartType()) ? format.format(points.ecartType()) + " pt/s" : "Non calculable");
             ajouterInformation(panneau, "Borne haute", format.format(points.borneHaute()) + " pt/s");
             panneau.append("</dl>\n");
-            ajouterNuageLogarithmiqueDesGains(panneau, points, statistiques.pointsNuage(), statistiques.dureesEditionPenalisees(),
-                    statistiques.gainPourDureeMinimale(), bilanNotesZero);
+            ajouterNuageLogarithmiqueDesGains(panneau, points.borneHaute(), statistiques.pointsNuage(), bilanNotesZero);
         }
         return panneau.append("</div>\n</details>").toString();
+    }
+
+    private static String construireRelationsErreurs(StatistiquesEvaluation statistiques, String empreinteEtudiant) {
+        if (statistiques == null) return "";
+        StringBuilder panneau = new StringBuilder("""
+                <details class="note-information statistiques-erreurs" name="informations-note">
+                  <summary aria-label="Classeurs qui présentent les mêmes erreurs au caractère près sur les critères suivis"><span aria-hidden="true">E</span></summary>
+                  <div class="note-panneau relations-erreurs" tabindex="0" role="region" aria-labelledby="titre-relations-erreurs">
+                    <h3 id="titre-relations-erreurs">Classeurs qui présentent les mêmes erreurs au caractère près sur les critères suivis</h3>
+                    <p>Pour appartenir au même groupe, deux classeurs doivent avoir les mêmes critères suivis en échec, aux mêmes emplacements, avec des valeurs erronées identiques caractère par caractère.</p>
+                    <p>Sur une même feuille, un attribut avec la même valeur erronée compte pour une seule erreur. Le détail indique tous les emplacements concernés.</p>
+                """);
+        List<GroupeErreurs> groupes = statistiques.groupesErreurs();
+        String bilanDivision = "<p>Nombre de notes divisées par deux dans cette évaluation — <strong>"
+                + statistiques.nombreNotesDiviseesParDeux() + "</strong></p>\n";
+        if (groupes.isEmpty()) {
+            panneau.append("<p>Aucun groupe de remises présentant les mêmes erreurs.</p>\n").append(bilanDivision);
+        } else {
+            panneau.append("<p><strong>").append(groupes.size()).append(groupes.size() == 1 ? " groupe" : " groupes")
+                    .append(".</strong> Chaque point plein représente une remise. Les remises d’un même groupe sont reliées aux mêmes erreurs.</p>\n");
+            int numeroGroupeEtudiant = 0;
+            for (int i = 0; i < groupes.size(); i++) {
+                if (groupes.get(i).empreinte().equals(empreinteEtudiant)) {
+                    numeroGroupeEtudiant = i + 1;
+                    break;
+                }
+            }
+            String messageRemise = numeroGroupeEtudiant == 0
+                    ? "Votre remise ne fait partie d’aucun de ces groupes."
+                    : "Votre remise fait partie du groupe " + numeroGroupeEtudiant + ".";
+            panneau.append("<p><strong class=\"ko\">").append(messageRemise).append("</strong></p>\n");
+            panneau.append(bilanDivision);
+            panneau.append("<div class=\"groupes-erreurs\">\n");
+            for (int i = 0; i < groupes.size(); i++) {
+                int numero = i + 1;
+                ajouterGrapheErreurs(panneau, numero, groupes.get(i), numero == numeroGroupeEtudiant);
+            }
+            panneau.append("</div>\n");
+        }
+        return panneau.append("</div>\n</details>").toString();
+    }
+
+    private static void ajouterGrapheErreurs(StringBuilder panneau, int numero, GroupeErreurs groupe, boolean personnel) {
+        int remises = groupe.nombreRemises();
+        String bilanErreurs = StatistiquesEvaluation.formaterErreursCommunes(groupe.nombreErreursDistinctes(), groupe.erreurs().size());
+        int remisesParLigne = 12;
+        int centreX = 160;
+        int centreY = 16;
+        StringBuilder liens = new StringBuilder();
+        StringBuilder points = new StringBuilder();
+        for (int i = 0; i < remises; i++) {
+            int rang = i % remisesParLigne;
+            int tailleLigne = Math.min(remisesParLigne, remises - (i - rang));
+            int x = centreX + (2 * rang - tailleLigne + 1) * 12;
+            int y = 52 + 24 * (i / remisesParLigne);
+            liens.append("M").append(centreX).append(' ').append(centreY)
+                    .append('L').append(x).append(' ').append(y).append(' ');
+            boolean remisePersonnelle = personnel && i == (tailleLigne - 1) / 2;
+            points.append("""
+                    <circle class="%s" cx="%d" cy="%d" r="%d"><title>%s</title></circle>
+                    """.formatted(remisePersonnelle ? "erreurs-remise erreurs-remise-personnelle" : "erreurs-remise",
+                            x, y, remisePersonnelle ? 8 : 6, remisePersonnelle ? "Votre remise" : "Remise du groupe"));
+        }
+        panneau.append("""
+                <figure class="groupe-erreurs%s">
+                  <figcaption><strong>Groupe %d</strong><span>%d remises · %s</span>%s</figcaption>
+                  <svg viewBox="0 0 320 %d" aria-hidden="true">
+                    <path class="erreurs-liens" d="%s"/>
+                    <circle class="erreurs-centre" cx="%d" cy="%d" r="8"/>
+                    %s
+                  </svg>
+                """.formatted(personnel ? " groupe-erreurs-personnel" : "", numero, remises, bilanErreurs,
+                        personnel ? "<strong class=\"groupe-erreurs-etudiant\">Votre remise</strong>" : "",
+                        68 + 24 * ((remises - 1) / remisesParLigne), liens, centreX, centreY, points));
+        if (personnel) {
+            panneau.append("<div class=\"groupe-erreurs-membres\"><strong>Membres du groupe</strong><ul>\n");
+            for (String nom : groupe.etudiants()) {
+                panneau.append("<li>").append(escapeHtml(nom)).append("</li>\n");
+            }
+            panneau.append("</ul></div>\n");
+        }
+        panneau.append("<ul class=\"groupe-erreurs-details\">\n");
+        for (var erreur : groupe.erreurs()) {
+            panneau.append("<li><code>").append(escapeHtml(erreur.critereEtValeur())).append("</code>");
+            if (!erreur.emplacement().isBlank()) {
+                panneau.append(" <span class=\"groupe-erreurs-emplacement\">— ")
+                        .append(escapeHtml(erreur.emplacement())).append("</span>");
+            }
+            panneau.append("</li>\n");
+        }
+        panneau.append("</ul>\n</figure>\n");
     }
 
     private static void ajouterHistogrammeNotes(StringBuilder panneau, List<TrancheNotes> distribution) {
@@ -892,15 +1265,19 @@ public class feedback2 {
         panneau.append("</ul>\n</figure>\n");
     }
 
-    private static void ajouterNuageLogarithmiqueDesGains(StringBuilder panneau, PointsParSeconde points, List<PointGain> gains,
-            PlageDureesEdition dureesPenalisees, double gainPourDureeMinimale, String bilanNotesZero) {
+    private static void ajouterNuageLogarithmiqueDesGains(StringBuilder panneau, double borneHaute, List<PointGain> gains,
+            String bilanNotesZero) {
         if (gains.isEmpty()) return;
 
         var gainsPositifs = gains.stream().mapToDouble(PointGain::ratio).filter(gain -> gain > 0).summaryStatistics();
-        boolean afficheGainsPositifs = gainsPositifs.getCount() > 0;
+        boolean borneDisponible = Double.isFinite(borneHaute) && borneHaute >= 0;
+        boolean bornePositive = borneDisponible && borneHaute > 0;
+        boolean afficheEchelleLogarithmique = gainsPositifs.getCount() > 0 || bornePositive;
         boolean afficheZeros = gainsPositifs.getCount() < gains.size();
-        int exposantMinimum = afficheGainsPositifs ? (int) Math.floor(Math.log10(gainsPositifs.getMin())) : 0;
-        int exposantMaximum = afficheGainsPositifs ? (int) Math.ceil(Math.log10(gainsPositifs.getMax())) : 0;
+        double minimumGraphique = bornePositive ? Math.min(gainsPositifs.getMin(), borneHaute) : gainsPositifs.getMin();
+        double maximumGraphique = bornePositive ? Math.max(gainsPositifs.getMax(), borneHaute) : gainsPositifs.getMax();
+        int exposantMinimum = afficheEchelleLogarithmique ? (int) Math.floor(Math.log10(minimumGraphique)) : 0;
+        int exposantMaximum = afficheEchelleLogarithmique ? (int) Math.ceil(Math.log10(maximumGraphique)) : 0;
         int premierExposant = exposantMinimum == exposantMaximum ? exposantMinimum - 1 : exposantMinimum;
         int dernierExposant = exposantMinimum == exposantMaximum ? exposantMaximum + 1 : exposantMaximum;
         int amplitude = dernierExposant - premierExposant;
@@ -913,7 +1290,7 @@ public class feedback2 {
 
         StringBuilder grille = new StringBuilder();
         StringBuilder graduations = new StringBuilder();
-        if (afficheGainsPositifs) {
+        if (afficheEchelleLogarithmique) {
             int intervalles = Math.min(4, amplitude);
             for (int i = 0; i <= intervalles; i++) {
                 int exposant = premierExposant + (int) Math.round((double) i * amplitude / intervalles);
@@ -927,14 +1304,14 @@ public class feedback2 {
         }
         if (afficheZeros) graduations.append("<text x=\"51\" y=\"").append(basGraphique).append("\">0</text>\n");
 
-        double borneHaute = points.borneHaute();
-        double minimumRepere = afficheGainsPositifs ? Math.pow(10, premierExposant) : Double.NaN;
-        double maximumRepere = afficheGainsPositifs ? Math.pow(10, dernierExposant) : Double.NaN;
-        String ligneDureeMinimale = tracerRepereDesGains("gains-duree-minimale", gainPourDureeMinimale,
-                minimumRepere, maximumRepere, ordonnee);
-        String ligneQuartile3 = tracerRepereDesGains("gains-quartile3-ecart-type", points.quartile3() + points.ecartType(),
-                minimumRepere, maximumRepere, ordonnee);
-        String ligneBorne = tracerRepereDesGains("gains-borne", borneHaute, minimumRepere, maximumRepere, ordonnee);
+        String ligneBorne = "";
+        String valeurBorne = "";
+        if (borneDisponible) {
+            double y = ordonnee.applyAsDouble(borneHaute);
+            ligneBorne = "<line class=\"gains-borne\" x1=\"57\" x2=\"322\" y1=\"" + y + "\" y2=\"" + y + "\"/>";
+            valeurBorne = "<text class=\"gains-borne-valeur\" x=\"318\" y=\"" + (y - 5) + "\" text-anchor=\"end\">"
+                    + formatPointsParSeconde().format(borneHaute) + " pt/s</text>";
+        }
         panneau.append("""
             <figure class="gains-distribution">
               <h4>Échelle logarithmique</h4>
@@ -944,26 +1321,17 @@ public class feedback2 {
                 <path class="gains-axes" d="M57 %dV%dH322"/>
                 %s
                 %s
+                %s
                 <text x="12" y="%d" transform="rotate(-90 12 %d)" text-anchor="middle">pt/s</text>
                 <g text-anchor="end" dominant-baseline="middle">%s</g>
                 <text x="190" y="%d" text-anchor="middle">Classeurs</text>
               </svg>
-              <figcaption>
-                %s
-                <span>%s</span>
-              </figcaption>
+              %s
             </figure>
             """.formatted(basGraphique + 29, gains.size(), grille, hautGraphique, basGraphique,
-                ligneDureeMinimale + ligneQuartile3 + ligneBorne, tracerPointsDesGains(gains, borneHaute, ordonnee),
+                ligneBorne, tracerPointsDesGains(gains, borneHaute, ordonnee), valeurBorne,
                 milieuGraphique, milieuGraphique, graduations, basGraphique + 23,
-                construirePlageDureesPenalisees(dureesPenalisees), bilanNotesZero));
-    }
-
-    private static String tracerRepereDesGains(String classe, double valeur, double minimum, double maximum,
-            DoubleUnaryOperator ordonnee) {
-        if (!(valeur >= minimum && valeur <= maximum)) return "";
-        double y = ordonnee.applyAsDouble(valeur);
-        return "<line class=\"" + classe + "\" x1=\"57\" x2=\"322\" y1=\"" + y + "\" y2=\"" + y + "\"/>\n";
+                bilanNotesZero.isEmpty() ? "" : "<figcaption><span>" + bilanNotesZero + "</span></figcaption>"));
     }
 
     private static String tracerPointsDesGains(List<PointGain> gains, double borneHaute, DoubleUnaryOperator ordonnee) {
@@ -988,10 +1356,14 @@ public class feedback2 {
     private static String construirePlageDureesPenalisees(PlageDureesEdition durees) {
         if (durees == null) return "";
         String minimum = StatistiquesEvaluation.formaterDureeEdition(durees.minimum());
-        String plage = durees.minimum().equals(durees.maximum()) ? "<strong>" + minimum + "</strong>"
-                : "de <strong>" + minimum + "</strong> à <strong>"
-                    + StatistiquesEvaluation.formaterDureeEdition(durees.maximum()) + "</strong>";
-        return "<br/><span><strong>Pour information</strong> :</span><br/><span>Les étudiants dont la note a été ramenée à zéro ont une durée d’édition " + plage + ".</span>";
+        String plage = durees.minimum().equals(durees.maximum()) ? "de <u>" + minimum + "</u>"
+                : "comprise <u>entre " + minimum + " à " + StatistiquesEvaluation.formaterDureeEdition(durees.maximum()) + "</u>";
+        return construireMessageDureesPenalisees(plage);
+    }
+
+    private static String construireMessageDureesPenalisees(String plage) {
+        return "<p class=\"durees-edition-penalisees ko\">Les étudiants dont la note a été ramenée à zéro ont une durée d’édition "
+                + plage + ".</p>\n";
     }
 
     private static String construireAideProgression(ProgressionEvaluation progression) {
@@ -1133,8 +1505,10 @@ public class feedback2 {
         final String description;
         final String valeurEtudiant;
         final String valeurSujet;
+        final String groupesPointsHtml;
 
-        ResultatRow(String nomFeuille, String reference, String correct, String description, String valeurEtudiant, String valeurSujet) {
+        ResultatRow(String nomFeuille, String reference, String correct, String description, String valeurEtudiant,
+                String valeurSujet, String groupesPointsHtml) {
             this.texte = null;
             this.niveauTitre = null;
             this.ancreTitre = null;
@@ -1145,6 +1519,7 @@ public class feedback2 {
             this.description = description;
             this.valeurEtudiant = valeurEtudiant;
             this.valeurSujet = valeurSujet;
+            this.groupesPointsHtml = groupesPointsHtml;
         }
 
         ResultatRow(String texte, NiveauTitre niveauTitre, String ancreTitre, String imageCommentaire) {
@@ -1158,6 +1533,7 @@ public class feedback2 {
             this.description = "";
             this.valeurEtudiant = "";
             this.valeurSujet = "";
+            this.groupesPointsHtml = "";
         }
     }
     

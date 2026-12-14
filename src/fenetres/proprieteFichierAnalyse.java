@@ -84,6 +84,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 	private JLabel lblNewLabel_18;
 	private JLabel lblNewLabel_19;
 	private JLabel lblNewLabel_20;
+	private JLabel lblNewLabel_21;
+	private JComboBox<String> comboBoxPrioriteDureeMinimale;
 
 
 
@@ -106,7 +108,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 		
 		contentPane = new JPanel();
 		setContentPane(contentPane);
-		contentPane.setLayout(new MigLayout("", "[260px][260px,grow][10,grow 20][2px:12px:24px][260px][260px][10,grow 20]", "[18px][18px][18px][30px][18px][18px][64px:64px:100px][18px][18px][16px:16px:16px][18px][18px][18px][][][][][]"));
+		contentPane.setLayout(new MigLayout("", "[260px][260px,grow][10,grow 20][2px:12px:24px][260px][260px,grow][10,grow 20]", "[18px][18px][18px][30px][18px][18px][64px:64px:100px][18px][18px][16px:16px:16px][18px][18px][18px][][][][][]"));
 
 		
 		lblNewLabel_17 = new JLabel("INFORMATIONS");
@@ -198,6 +200,16 @@ public final class proprieteFichierAnalyse extends JFrame {
 		});
 		btnAidePresenceMetaSujet.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
 		contentPane.add(btnAidePresenceMetaSujet, "cell 6 2,aligny top");
+		
+		
+		JLabel lblNewLabel_7 = new JLabel("<html>La date de création du fichier transmis aux étudiants.</html>");
+		lblNewLabel_7.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		contentPane.add(lblNewLabel_7, "cell 4 3,alignx left");
+		
+		textFieldDateCreation = new JTextField();
+		textFieldDateCreation.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		contentPane.add(textFieldDateCreation, "cell 5 3,grow");
+		textFieldDateCreation.setColumns(10);
 
 		lblNewLabel_11 = new JLabel("Lien URL de l'aide");
 		lblNewLabel_11.setFont(new Font("Tahoma", Font.PLAIN, 12));
@@ -217,16 +229,6 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnAidecontrole_URLAide.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
 		contentPane.add(btnAidecontrole_URLAide, "cell 2 4,aligny top");
 		
-		
-		JLabel lblNewLabel_7 = new JLabel("<html>La date de création du fichier transmis aux étudiants.</html>");
-		lblNewLabel_7.setFont(new Font("Tahoma", Font.PLAIN, 12));
-		contentPane.add(lblNewLabel_7, "cell 4 4,alignx left");
-		
-		textFieldDateCreation = new JTextField();
-		textFieldDateCreation.setFont(new Font("Tahoma", Font.PLAIN, 12));
-		contentPane.add(textFieldDateCreation, "cell 5 4,grow");
-		textFieldDateCreation.setColumns(10);
-		
 		btnAideDateCreation = new JButton("");
 		btnAideDateCreation.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
@@ -234,6 +236,15 @@ public final class proprieteFichierAnalyse extends JFrame {
 						+ "Sauf, si vous avez remis aux étudiants un nouveau fichier.</html>");
 			}
 		});
+		
+		lblNewLabel_8 = new JLabel("<html>La date de création dans les fichers des étudiants doit être le même que celui du fichier transmis.</html>");
+		lblNewLabel_8.setFont(new Font("Tahoma", Font.PLAIN, 12));
+		contentPane.add(lblNewLabel_8, "cell 4 4,alignx trailing");
+		
+		comboBoxcontroleDateCreation = new JComboBox<String>();
+		comboBoxcontroleDateCreation.setModel(new DefaultComboBoxModel(new String[] {"false", "true"}));
+		comboBoxcontroleDateCreation.setFont(new Font("Tahoma", Font.BOLD, 12));
+		contentPane.add(comboBoxcontroleDateCreation, "cell 5 4,growx,aligny top");
 		btnAideDateCreation.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
 		contentPane.add(btnAideDateCreation, "cell 6 4,aligny top");
 		
@@ -258,15 +269,6 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnAidecontrole_URLSujet.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
 		contentPane.add(btnAidecontrole_URLSujet, "cell 2 5,aligny top");
 		
-		lblNewLabel_8 = new JLabel("<html>La date de création dans les fichers des étudiants doit être le même que celui du fichier transmis.</html>");
-		lblNewLabel_8.setFont(new Font("Tahoma", Font.PLAIN, 12));
-		contentPane.add(lblNewLabel_8, "cell 4 5,alignx trailing");
-		
-		comboBoxcontroleDateCreation = new JComboBox<String>();
-		comboBoxcontroleDateCreation.setModel(new DefaultComboBoxModel<String>(new String[] {"false", "true"}));
-		comboBoxcontroleDateCreation.setFont(new Font("Tahoma", Font.BOLD, 12));
-		contentPane.add(comboBoxcontroleDateCreation, "cell 5 5,growx,aligny top");
-		
 		btnAideControleDateCreation = new JButton("");
 		btnAideControleDateCreation.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
@@ -277,6 +279,14 @@ public final class proprieteFichierAnalyse extends JFrame {
 						+ "Elle permettra de rechercher les fichiers réïnitialisés pour effacer l'historique.</html>");
 			}
 		});
+		
+				JLabel labelDureeEditionMinimale = new JLabel("Durée minimale d’édition (en secondes)");
+				labelDureeEditionMinimale.setFont(new Font("Tahoma", Font.PLAIN, 12));
+				contentPane.add(labelDureeEditionMinimale, "cell 4 5,alignx left");
+				textFieldDureeEditionMinimale = new JTextField(Integer.toString(commandes.dureeEditionMinimale), 10);
+				textFieldDureeEditionMinimale.setFont(new Font("Tahoma", Font.PLAIN, 12));
+				labelDureeEditionMinimale.setLabelFor(textFieldDureeEditionMinimale);
+				contentPane.add(textFieldDureeEditionMinimale, "cell 5 5,growx");
 		btnAideControleDateCreation.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
 		contentPane.add(btnAideControleDateCreation, "cell 6 5,aligny top");
 		
@@ -297,6 +307,15 @@ public final class proprieteFichierAnalyse extends JFrame {
 		});
 		btnAidecontrole_Commentaire.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/whatmini.png")));
 		contentPane.add(btnAidecontrole_Commentaire, "cell 2 6,aligny top");
+		
+		lblNewLabel_21 = new JLabel("Durée minimale prioritaire");
+		contentPane.add(lblNewLabel_21, "cell 4 6,alignx left");
+		
+		comboBoxPrioriteDureeMinimale = new JComboBox<String>();
+		comboBoxPrioriteDureeMinimale.setFont(new Font("Tahoma", Font.BOLD, 12));
+		comboBoxPrioriteDureeMinimale.setModel(new DefaultComboBoxModel<String>(new String[] {"false", "true"}));
+		lblNewLabel_21.setLabelFor(comboBoxPrioriteDureeMinimale);
+		contentPane.add(comboBoxPrioriteDureeMinimale, "cell 5 6,growx");
 		
 		lblNewLabel_18 = new JLabel("NOTATIONS");
 		lblNewLabel_18.setForeground(new Color(0, 128, 128));
@@ -489,14 +508,6 @@ public final class proprieteFichierAnalyse extends JFrame {
 		btnVoirBaremeABC.setIcon(new ImageIcon(proprieteFichierAnalyse.class.getResource("/resources/voirmini.png")));
 		contentPane.add(btnVoirBaremeABC, "cell 2 8");
 
-		JLabel labelDureeEditionMinimale = new JLabel("Durée minimale d’édition (en secondes)");
-		labelDureeEditionMinimale.setFont(new Font("Tahoma", Font.PLAIN, 12));
-		textFieldDureeEditionMinimale = new JTextField(Integer.toString(commandes.dureeEditionMinimale), 10);
-		textFieldDureeEditionMinimale.setFont(new Font("Tahoma", Font.PLAIN, 12));
-		labelDureeEditionMinimale.setLabelFor(textFieldDureeEditionMinimale);
-		contentPane.add(labelDureeEditionMinimale, "cell 4 15,alignx left");
-		contentPane.add(textFieldDureeEditionMinimale, "cell 5 15,growx");
-
 		JLabel labelDureeEvaluation = new JLabel("Durée de l'évaluation (min)");
 		labelDureeEvaluation.setFont(new Font("Tahoma", Font.PLAIN, 12));
 		textFieldDureeEvaluation = new JTextField(10);
@@ -550,6 +561,8 @@ public final class proprieteFichierAnalyse extends JFrame {
 						return;
 					}
 					commandes.sujet.addAttribut(commandes.ATTRIBUT_DUREE_EDITION_MINIMALE, Integer.toString(dureeMinimale));
+					commandes.sujet.addAttribut(commandes.ATTRIBUT_PRIORITE_DUREE_MINIMALE_EDITION,
+							(String) comboBoxPrioriteDureeMinimale.getSelectedItem());
 					commandes.sujet.addAttribut(commandes.ATTRIBUT_DUREE_EVALUATION_MINUTES, Integer.toString(dureeEvaluation));
 					commandes.sujet.addAttribut(commandes.ATTRIBUT_CONTROLE_DUREE_EVALUATION, Boolean.toString(controleDuree));
 					commandes.sujet.getAttributs().put("titre", textFieldTitre.getText() );
@@ -767,6 +780,7 @@ public final class proprieteFichierAnalyse extends JFrame {
 	 */
 	public void actualise() {
 		textFieldDureeEditionMinimale.setText(Integer.toString(commandes.dureeEditionMinimale));
+		comboBoxPrioriteDureeMinimale.setSelectedItem(Boolean.toString(commandes.prioriteDureeMinimaleEdition));
 		textFieldDureeEvaluation.setText(commandes.dureeEvaluationMinutes > 0 ? Integer.toString(commandes.dureeEvaluationMinutes) : "");
 		comboBoxControleDureeEvaluation.setSelectedIndex(commandes.controleDureeEvaluation ? 1 : 0);
 		if(commandes.sujet.getAttributs().get("titre")!=null){
