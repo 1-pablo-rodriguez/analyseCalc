@@ -55,6 +55,7 @@ import actions.actAttribut;
 import actions.actCollapseAll;
 import actions.actCollapseNode;
 import actions.actDocumentation;
+import actions.actDeleteNode;
 import actions.actDownNode;
 import actions.actEvalueFalse;
 import actions.actEvalueTrue;
@@ -159,11 +160,16 @@ public final class create extends JFrame {
 		installerRaccourci(new actTitre3());
 		installerRaccourci(new actUpNode());
 		installerRaccourci(new actDownNode());
+		installerRaccourci(new actDeleteNode(), JComponent.WHEN_FOCUSED);
 	 }
 
 	private static void installerRaccourci(Action action) {
+		installerRaccourci(action, JComponent.WHEN_IN_FOCUSED_WINDOW);
+	}
+
+	private static void installerRaccourci(Action action, int conditionFocus) {
 		KeyStroke raccourci = (KeyStroke) action.getValue(Action.ACCELERATOR_KEY);
-		tree.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(raccourci, raccourci);
+		tree.getInputMap(conditionFocus).put(raccourci, raccourci);
 		tree.getActionMap().put(raccourci, action);
 	}
    
@@ -793,6 +799,22 @@ public final class create extends JFrame {
 
 	public static DefaultMutableTreeNode getSelectNode() {
 		return (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
+	}
+
+	public static void supprimerNoeudSelectionne() {
+		DefaultMutableTreeNode selection = getSelectNode();
+		if (selection == null || !(selection.getParent() instanceof DefaultMutableTreeNode parent)
+				|| !(selection.getUserObject() instanceof node noeud)
+				|| !(parent.getUserObject() instanceof node noeudParent)
+				|| !(tree.getModel() instanceof DefaultTreeModel modele)) return;
+
+		int indexXml = indexEnfant(noeudParent.getEnfants(), noeud);
+		if (indexXml < 0) return;
+
+		noeudParent.removeEnfant(indexXml);
+		modele.removeNodeFromParent(selection);
+		tree.setSelectionPath(new TreePath(parent.getPath()));
+		afficherNoeudSelectionne();
 	}
 
 	public static void deplacerNoeudSelectionne(int sens) {
