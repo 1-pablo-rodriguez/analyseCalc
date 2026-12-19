@@ -1,1 +1,197 @@
-# analyseCalc
+<div align="center">
+  <img src="src/resources/accueilanalysecalc.png" alt="AnalyseCalc — Évaluer les tableurs au format ODF" width="514">
+
+  # AnalyseCalc
+
+  **Évaluer les compétences sur tableur et accompagner les apprentissages**
+
+  ![Java](https://img.shields.io/badge/Java-19-orange)
+  ![Format ODF](https://img.shields.io/badge/Format-ODS-168a43)
+  ![Interface](https://img.shields.io/badge/Interface-Swing-356ca5)
+  [![Licence GPL v3](https://img.shields.io/badge/Licence-GPL%20v3-blue)](LICENSE)
+</div>
+
+AnalyseCalc est un logiciel libre d'évaluation des classeurs au format OpenDocument Spreadsheet (`.ods`), développé par Pablo Rodriguez pour l'enseignement de l'informatique à l'université.
+
+Il permet à l'enseignant de construire ses propres critères de correction à partir d'un classeur de référence, de corriger les travaux remis par une promotion et de restituer à chaque étudiant un feedback détaillé. L'évaluation peut porter sur le résultat obtenu, la méthode de calcul, la mise en forme et l'organisation du classeur.
+
+## Contexte pédagogique
+
+Dans un enseignement sur tableur, deux classeurs qui présentent les mêmes résultats à l'écran peuvent reposer sur des méthodes très différentes. Une valeur saisie manuellement, par exemple, peut être identique au résultat d'une formule attendue. AnalyseCalc permet de différencier ces critères et d'attribuer des points aux compétences effectivement évaluées.
+
+Le logiciel a été conçu pour accompagner les travaux dirigés et les évaluations, notamment en histoire, en géographie et en langues étrangères appliquées à l'Université d'Artois.
+
+- **Pour l'enseignant**, définir un barème précis, harmoniser la correction et repérer les difficultés récurrentes dans une promotion.
+- **Pour l'étudiant**, comprendre la note obtenue, identifier les erreurs et mesurer sa maîtrise des différentes compétences.
+
+## Fonctionnement
+
+| Étape | Action |
+|---|---|
+| 1. Préparer | Réaliser le classeur de correction. |
+| 2. Définir les critères | Importer le classeur dans AnalyseCalc et choisir les éléments à évaluer dans son arborescence. |
+| 3. Construire le barème | Attribuer des points, des tolérances, des repères statistiques et, si nécessaire, des groupes de points. |
+| 4. Évaluer | Sélectionner le dossier des classeurs remis par les étudiants et lancer la correction. |
+| 5. Restituer | Générer les feedbacks HTML, le fichier CSV des notes et le bilan de l'évaluation. |
+
+Une évaluation est décrite dans un fichier XML. Elle peut être enregistrée dans la base des évaluations, réouverte, modifiée ou dupliquée pour un prochain TD.
+
+## Un feedback individuel et détaillé
+
+Chaque étudiant reçoit un document HTML autonome, consultable dans un navigateur. Les informations sont organisées en sections repliables avec un menu de navigation fixe et des commandes permettant d'adapter la taille du texte.
+
+Le feedback présente notamment les informations suivantes.
+
+- La note finale et le détail des points obtenus par feuille.
+- Des barres de réussite associées aux compétences évaluées.
+- Le résultat des groupes de points et les cellules en échec.
+- La comparaison détaillée des valeurs attendues et des valeurs trouvées.
+- La notation manuelle complémentaire et les commentaires de l'enseignant, avec des illustrations si nécessaire.
+- Des panneaux d'information sur la distribution des notes, la progression du barème, les vitesses de gain de points et les groupes d'erreurs identiques.
+
+**Exemple de feedback** (données entièrement fictives)
+
+![Exemple de feedback AnalyseCalc avec la note finale et la répartition des points par feuille](docs/feedback-exemple.png)
+
+[Télécharger le feedback HTML de démonstration](docs/feedback-exemple.html) et l'ouvrir dans un navigateur pour découvrir les sections interactives.
+
+## Les éléments évaluables
+
+L'enseignant sélectionne les critères dans l'arborescence du classeur. Il peut notamment évaluer les éléments suivants.
+
+| Domaine | Exemples de critères |
+|---|---|
+| Structure | Noms des feuilles, organisation des cellules, largeur des colonnes et hauteur des lignes |
+| Données | Contenu des cellules, types de valeurs, formats numériques, monétaires et de pourcentage |
+| Formules | Fonctions mathématiques et textuelles, références relatives, absolues et mixtes |
+| Présentation | Police, taille, couleur, arrière-plan, bordures et alignements |
+| Analyse de données | Résultats de tris, de filtres et validations de données |
+| Diagrammes | Titres et propriétés des graphiques |
+
+### Définir des critères souples
+
+Les codes d'évaluation inscrits dans le fichier XML permettent de choisir la précision de la comparaison. Le symbole `‽` sépare la valeur attendue du nombre de points attribués.
+
+Par exemple, une formule utilisant la fonction `SUM` peut rapporter dix points.
+
+```xml
+Formule="of:=SUM([.B2:.B10])‽10"
+```
+
+Le langage de critères permet également d'accepter des variantes de réponse.
+
+| Code | Comparaison |
+|---|---|
+| `¦` | Présence littérale d'au moins un fragment accepté |
+| `≡` | Présence d'un fragment en ignorant la casse, les espaces et les apostrophes |
+| `‡` | Présence d'un fragment en ignorant les espaces et les signes dollar |
+| `→` | Valeur comprise dans un intervalle |
+| `Null` | Absence acceptée d'un attribut |
+
+Une couleur de fond blanche ou l'absence de cet attribut peuvent ainsi être acceptées par un même critère.
+
+```xml
+CouleurArrierPlan="Null¦#ffffff‽2"
+```
+
+### Les repères statistiques
+
+Un repère permet de regrouper les résultats de plusieurs critères associés à une même compétence, qu'ils soient situés dans des cellules ou des feuilles différentes.
+
+```xml
+Formule="of:=AVERAGE([.B2:.B10])‽10-rep:Calcul_Moyenne"
+```
+
+L'étudiant peut visualiser son pourcentage de réussite pour chaque repère, et l'enseignant dispose d'un bilan global des compétences de la promotion.
+
+### Les groupes de points
+
+Certaines tâches exigent que plusieurs cellules ou plusieurs propriétés soient correctes ensemble. Le mode « Tout ou rien » attribue les points d'un groupe lorsque l'ensemble de ses critères est réussi.
+
+```xml
+<groupePoints nom="Mise en forme de la table"
+              plage="A1:A6;A10:A12"
+              attribut="Bordures,CouleurArrierPlan"
+              mode="tout-ou-rien"/>
+```
+
+Ce nœud est placé directement sous la feuille concernée. Les critères correspondants doivent disposer de points. Un groupe peut comporter plusieurs plages de cellules et plusieurs attributs. Les points communs à plusieurs groupes ne sont comptabilisés qu'une seule fois.
+
+## Le calcul de la note
+
+L'enseignant définit le barème et le coefficient de progression de l'évaluation.
+
+**Note automatique = barème × (points gagnés / points totaux)<sup>coefficient</sup>**
+
+- Un coefficient de **1** donne une progression linéaire.
+- Un coefficient compris entre **0 et 1** valorise davantage les réussites partielles.
+- Un coefficient supérieur à **1** valorise davantage la maîtrise de l'ensemble des critères.
+
+Par exemple, avec 75 % des points et un barème de 20, l'étudiant obtient 15/20 avec un coefficient de 1 et 11,25/20 avec un coefficient de 2.
+
+### Associer une notation manuelle
+
+L'enseignant peut combiner la correction automatique et sa propre appréciation, par exemple pour évaluer la pertinence d'une analyse ou d'une production complémentaire.
+
+```xml
+<POINTSPLUS evaluer="true" baremePointsPlus="5" image=""/>
+```
+
+Pour chaque étudiant, le fichier `prenom_nom_POINTSPLUS.ods` est placé dans le dossier `POINTSPLUS`, au sein du dossier des remises. La feuille `Feuille1` est renseignée dès la ligne 1, sans en-tête, selon cette organisation.
+
+| Colonne A — Élément | Colonne B — Note | Colonne C — Barème |
+|---|---:|---:|
+| Pertinence de l'analyse | 2 | 3 |
+| Qualité de la présentation | 1,5 | 2 |
+
+La note manuelle s'ajoute à la note automatique et son barème s'ajoute au barème automatique. Le détail est intégré au feedback.
+
+## Bilan statistique de l'évaluation
+
+Après la correction des classeurs, AnalyseCalc fournit à l'enseignant une synthèse des notes (moyenne, médiane, minimum, maximum et nombre de notes de part et d'autre de la moitié du barème), ainsi que les réussites par repère.
+
+Des graphiques permettent également de visualiser la distribution des notes et les points gagnés par seconde à partir des durées d'édition enregistrées dans les classeurs.
+
+### Analyse des ressemblances entre remises
+
+AnalyseCalc propose plusieurs contrôles complémentaires, notamment la comparaison des historiques de modifications, lorsque ceux-ci sont disponibles, et le rapprochement de certaines métadonnées des classeurs.
+
+Il peut aussi calculer une empreinte SHA-256 des erreurs relevées sur les critères que l'enseignant choisit de suivre. Les remises présentant une empreinte identique sont regroupées pour faciliter l'examen des erreurs communes. Des statistiques sur les vitesses de gain de points et des règles de pénalisation sont intégrées à la correction.
+
+**Ces indicateurs doivent être interprétés dans leur contexte pédagogique.** Les durées d'édition dépendent des métadonnées enregistrées par le logiciel bureautique. Des ressemblances peuvent également résulter de consignes communes ou d'erreurs fréquentes. Ces informations peuvent orienter l'examen des remises par l'enseignant.
+
+## Gestion des évaluations
+
+- Base de données des évaluations avec un index XML et un fichier par évaluation.
+- Classement par niveau, modification des propriétés et duplication d'une évaluation.
+- Gestion de listes d'étudiants et export des notes au format CSV.
+- Production de feedbacks individuels, avec possibilité de les regrouper dans une archive ZIP.
+
+## Compatibilité et installation
+
+AnalyseCalc traite les classeurs au format `.ods`, notamment ceux produits avec LibreOffice Calc. Pour utiliser un classeur `.xlsx`, une conversion préalable au format `.ods` est nécessaire. Après conversion, il convient de vérifier que les formules et propriétés utiles à l'évaluation ont été conservées.
+
+### Récupérer les sources
+
+```bash
+git clone https://github.com/1-pablo-rodriguez/analyseCalc.git
+```
+
+Le projet est développé en Java avec une interface Swing et peut être ouvert dans un environnement de développement tel qu'Eclipse.
+
+Pour reconstituer le projet de compilation à partir des sources, configurer Java 19 et le dossier source `src`, puis ajouter les bibliothèques Zip4j 1.2.7 et MigLayout Swing au classpath. La classe de lancement est `fenetres.mainApp`.
+
+## Technologies utilisées
+
+- Java et Swing pour l'application de bureau.
+- OpenDocument et XML pour l'analyse des classeurs et la définition des évaluations.
+- HTML, CSS, SVG et JavaScript pour les feedbacks interactifs.
+- SHA-256 pour les empreintes des erreurs.
+
+## Contribution et licence
+
+Les propositions d'amélioration, les retours d'usage et les signalements de problèmes sont les bienvenus dans les [Issues GitHub](https://github.com/1-pablo-rodriguez/analyseCalc/issues).
+
+AnalyseCalc est un logiciel libre distribué sous licence [GNU General Public License v3.0](LICENSE).
+
+**Auteur et développeur — Pablo Rodriguez**
