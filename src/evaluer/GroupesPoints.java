@@ -167,8 +167,11 @@ public final class GroupesPoints {
 				if (!concernee) continue;
 				if (!cellules.add(adresse)) throw new IllegalArgumentException(adresse.reference() + " figure plusieurs fois dans le fichier d’analyse.");
 				node proprietes = cellule.retourneFirstEnfant("propertiesCell");
+				node validation = cellule.retourneFirstEnfant("validation");
+				if (validation != null && !validation.isEvaluer()) validation = null;
 				for (String attribut : regle.attributs()) {
-					if (compteCritere(cellule, attribut) + compteCritere(proprietes, attribut) != 1) {
+					if (compteCritere(cellule, attribut) + compteCritere(proprietes, attribut)
+							+ compteCritere(validation, attribut) != 1) {
 						throw new IllegalArgumentException(adresse.reference() + " doit définir une seule évaluation avec des points pour « " + attribut + " ».");
 					}
 				}

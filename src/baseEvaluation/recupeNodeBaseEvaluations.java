@@ -1,131 +1,65 @@
 package baseEvaluation;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStreamReader;
-import java.nio.file.Paths;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
-import javax.swing.JLabel;
 import javax.swing.JOptionPane;
-import calc.*;
+
+import calc.commandes;
 import xml.node;
-/**
- * Récupère la base des évaluations qui se trouve indiqué par commandes.<br>
- * PathBaseEvaluationDefaut ou commandes.PathBaseEvaluations.
- */
+
+/** Charge les informations nécessaires à la liste des évaluations. */
 public class recupeNodeBaseEvaluations {
-	
-	private boolean HasEvaluation = false;
-	
-	/**
-	 * Récupère la base des évaluations qui se trouve indiqué par commandes.<br>
-	 * PathBaseEvaluationDefaut ou commandes.PathBaseEvaluations.
-	 */
+	private boolean chargee;
+	private boolean hasEvaluation;
+
 	public recupeNodeBaseEvaluations() {
-		String directoryName = "";
-		File file = null;
-		if(commandes.PathBaseEvaluationDefaut) {
-			directoryName = Paths.get("").toAbsolutePath().toString();
-		}else {
-			directoryName = commandes.PathBaseEvaluations;
-		}
-		 
-		if(commandes.os.contains("Win")) {
-			file = new File(directoryName + "\\" + commandes.NameBaseEvaluations);
-		}else {
-			file = new File(directoryName + "/" + commandes.NameBaseEvaluations);
-		}
-
-		System.out.println("Début de la récupération de la base.");
-		
-		if(file!=null) {
-			try (BufferedReader br = new BufferedReader(
-					new InputStreamReader(new FileInputStream(file.getAbsoluteFile()), "UTF-8"))) {
-				String line;
-				StringBuilder targetString = new StringBuilder();
-				while ((line = br.readLine()) != null) {
-					targetString.append(line);
-				}
-				
-				node evaluations = new node();
-				evaluations = evaluations.allFirstNodesEvaluationFichierOnly(targetString.toString().replace("\t","").replace("\r", "").replace("\n", ""));
-							
-				if(evaluations!=null) {
-					commandes.evaluationsBase = evaluations;
-					System.out.println("Fin de la récupération de la base.");
-				}
-				if(evaluations.getEnfants().size()>0) HasEvaluation=true;
-				
-			}catch (Exception e) {
-				JLabel texte = new JLabel("<html><p>La base de données des évaluations n'est pas située dans le même répertoire que celui de l'application.</p><br>"
-						+"<p>Vous pouvez charger ou créer une base de données depuis la fenêtre \"<b>base de données d'évaluation</b>\".</p></html>");
-				JOptionPane.showMessageDialog(null, texte);
-			}
-		}
+		this(IndexBaseEvaluation.fichierActif(), commandes.PathBaseEvaluationDefaut);
 	}
-	
-	/**
-	 *  * Récupère la base des évaluations qui se trouve indiqué par commandes.<br>
-	 * directoryName et NameNewBase.
-	 * @param directoryName
-	 * @param NameNewBase
-	 */
-	public recupeNodeBaseEvaluations(String directoryName, String NameNewBase) {
 
-		File file = null;
-				 
-		if(commandes.os.contains("Win")) {
-			file = new File(directoryName + "\\" + NameNewBase);
-		}else {
-			file = new File(directoryName + "/" + NameNewBase);
-		}
-			
-		
-		if(file!=null) {
-			try (BufferedReader br = new BufferedReader(
-					new InputStreamReader(new FileInputStream(file.getAbsoluteFile()), "UTF-8"))) {
-				String line;
-				StringBuilder targetString = new StringBuilder();
-				while ((line = br.readLine()) != null) {
-					targetString.append(line);
-				}
-				String codeTexte = targetString.toString().replace("\t","").replace("\r", "").replace("\n", "");
-				
-				if(codeTexte.contains("<evaluations ")&&codeTexte.contains("</evaluations>")) {
-					node evaluations = new node();
-					evaluations = evaluations.allFirstNodesEvaluationFichierOnly(codeTexte);
-					if(evaluations!=null) {
-						if(evaluations.getEnfants().size()>0) {
-							if(evaluations.getNameNode().equals("evaluations")) {
-								commandes.evaluationsBase = evaluations;
-								commandes.PathBaseEvaluations = (directoryName);
-								commandes.NameBaseEvaluations = NameNewBase;
-								commandes.PathBaseEvaluationDefaut = false;
-							}
-						}
-					}
-				}else {
-					JLabel texte = new JLabel("<html><p>Ce fichier n'est pas une base de données des évaluations d'analyseWriter.</p></html>");
-					JOptionPane.showMessageDialog(null, texte);JOptionPane.showMessageDialog(null, texte);
-				}
-			}catch (Exception e) {
-				JLabel texte = new JLabel("<html><p>La base de données n'est pas située dans le même répertoire que celui de l'application.</p><br>"
-						+"<p>Vous pouvez charger ou créer une base de données depuis la fenêtre \"<b>base de données d'évaluation</b>\" de l'application.</p></html>");
-				JOptionPane.showMessageDialog(null, texte);JOptionPane.showMessageDialog(null, texte);
-			}
+	public recupeNodeBaseEvaluations(String dossier, String nomFichier) {
+		this(Path.of(dossier, nomFichier).toAbsolutePath(), false);
+	}
+
+	public static recupeNodeBaseEvaluations chargerBaseParDefaut() {
+		return new recupeNodeBaseEvaluations(IndexBaseEvaluation.fichierParDefaut(), true);
+	}
+
+	public static recupeNodeBaseEvaluations chargerIndexParDefaut() {
+		return new recupeNodeBaseEvaluations(Path.of(IndexBaseEvaluation.NOM_FICHIER).toAbsolutePath(), true);
+	}
+
+	private recupeNodeBaseEvaluations(Path fichier, boolean baseParDefaut) {
+		try {
+			node evaluations = lireCatalogue(fichier);
+			commandes.evaluationsBase = evaluations;
+			commandes.PathBaseEvaluations = fichier.getParent().toString();
+			commandes.NameBaseEvaluations = fichier.getFileName().toString();
+			commandes.PathBaseEvaluationDefaut = baseParDefaut;
+			hasEvaluation = !evaluations.getEnfants().isEmpty();
+			chargee = true;
+		} catch (IOException e) {
+			JOptionPane.showMessageDialog(null,
+					"Impossible de charger la base des évaluations.\n" + fichier + "\n" + e.getMessage(),
+					"Base des évaluations", JOptionPane.ERROR_MESSAGE);
 		}
 	}
 
-	/**
-	 * Y a-t'il des évaluations ?<br>
-	 * @return
-	 */
+	public static node lireCatalogue(Path fichier) throws IOException {
+		if (IndexBaseEvaluation.estIndex(fichier)) return IndexBaseEvaluation.lireCatalogue(fichier);
+		String texte = Files.readString(fichier).replace("\t", "").replace("\r", "").replace("\n", "");
+		if (!texte.matches("(?s)^\\s*(?:<\\?xml[^?]*\\?>\\s*)?<evaluations(?:Calc)?(?:\\s[^>]*|)>.*</evaluations(?:Calc)?>\\s*$")) {
+			throw new IOException("Ce fichier n’est pas une base d’évaluations d’AnalyseCalc.");
+		}
+		return new node().allFirstNodesEvaluationFichierOnly(texte);
+	}
+
 	public boolean isHasEvaluation() {
-		return HasEvaluation;
+		return hasEvaluation;
 	}
 
-
-	
-	
+	public boolean isChargee() {
+		return chargee;
+	}
 }

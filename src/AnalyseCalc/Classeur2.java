@@ -769,10 +769,11 @@ public class Classeur2 {
 			node LesGraphics = fe.retourneFirstEnfant("table:shapes");
 			if(LesGraphics!=null) {
 				ArrayList<node> A = LesGraphics.retourneAllEnfants("draw:frame");
-				System.out.println("Nbr de graphique = " + A.size());
-				for(int i = 0 ; i < A.size();i++) {
-					graphics.put(i, new graphic(A.get(i), nod, indexStudent));
+				for (node cadre : A) {
+					graphic graphique = new graphic(cadre, nod, indexStudent);
+					if (graphique.diagrammeCharge) graphics.put(graphics.size(), graphique);
 				}
+				System.out.println("Nbr de graphique = " + graphics.size());
 			}else {
 				System.out.println("Il n'y a pas de graphique");
 			}
@@ -1213,6 +1214,7 @@ public class Classeur2 {
 	 *
 	 ********************************************/
 	public class graphic{
+		private boolean diagrammeCharge;
 		private String evaluer = "false";
 		private String nomObjet = "";
 		private String TitreGraphique ="";
@@ -1361,6 +1363,10 @@ public class Classeur2 {
 		
 		//Chargement depuis le classeur de l'étudiant.
 		public graphic(node nodeGraphic,node nod, Integer indexStudent ) throws IOException {
+			// Un draw:frame peut contenir une image ou une zone de texte.
+			node objet = nodeGraphic.retourneFirstEnfant("draw:object");
+			if (objet == null) return;
+
 			if(nodeGraphic.getAttributs().get("draw:style-name")!=null) propertiesGraphic.put("Style", nodeGraphic.getAttributs().get("draw:style-name"));
 			if(nodeGraphic.getAttributs().get("svg:y")!=null) propertiesGraphic.put("positionY", nodeGraphic.getAttributs().get("svg:y"));
 			if(nodeGraphic.getAttributs().get("svg:x")!=null) propertiesGraphic.put("positionX", nodeGraphic.getAttributs().get("svg:x"));
@@ -1371,7 +1377,7 @@ public class Classeur2 {
 			
 			//chargement
 			String numObjet[] = null;
-			node b = nodeGraphic.retourneFirstEnfant("draw:object");
+			node b = objet;
 			if(b.getAttributs().get("xlink:href")!=null) {
 				propertiesGraphic.put("nomObjet", b.getAttributs().get("xlink:href"));
 				nomObjet = b.getAttributs().get("xlink:href");
@@ -1384,13 +1390,13 @@ public class Classeur2 {
 			
 			//TitreObjet
 			b = nodeGraphic.retourneFirstEnfant("svg:title");
-			if(b!=null) {
+			if(b!=null && !b.getContenu().isEmpty()) {
 				propertiesGraphic.put("titreObjet", b.getContenu().get(0));
 			}
 			
 			//Description
 			b = nodeGraphic.retourneFirstEnfant("svg:desc");
-			if(b!=null) {
+			if(b!=null && !b.getContenu().isEmpty()) {
 				propertiesGraphic.put("description", b.getContenu().get(0));
 			}
 		
@@ -1410,10 +1416,13 @@ public class Classeur2 {
 			}
 			
 			
-			if(!nomObjet.isEmpty() && numObjet.length>1) {
+			if (objet.retourneFirstEnfant("chart:chart") != null) {
+				ajouteProperties(objet);
+			} else if (!nomObjet.isEmpty() && numObjet.length > 1) {
 				ArrayList<node> XMLContentGraphic;
-				
-				new transformeXLMtoNode(EnsembleFichiers.getListeObjetGraphicTableur().get(indexStudent), false, null);
+				String contenuObjet = EnsembleFichiers.getListeObjetGraphicTableur().get(indexStudent);
+				if (contenuObjet == null || contenuObjet.isBlank()) return;
+				new transformeXLMtoNode(contenuObjet, false, null);
 				
 				node B =   transformeXLMtoNode.getNodeRoot();
 //				B.saveNodeEnXML("Objet", commandes.PathFilenameAnalysis);
@@ -1438,6 +1447,7 @@ public class Classeur2 {
 			node b = nodeGraphic.retourneFirstEnfant("chart:chart");
 			
 			if(b!=null) {
+				diagrammeCharge = true;
 				type = b.getAttributs().get("chart:class");
 				propertiesGraphic.put("Type", type );
 			}
@@ -2434,20 +2444,24 @@ public class Classeur2 {
 				if(LargeurColonne!=null) if(!LargeurColonne.isEmpty())		propertiesCell.put("LargeurColonne",LargeurColonne);
 			}
 			
-			ArrayList<node> c = cel.retourneAllEnfants("text:p");
-			if(c.size()>0) {
-				for(int i = 0 ; i < c.size();i++) {
-					if(!c.get(i).getAllNameParents().contains("office:annotation")) {
-						propertiesCell.put("contenuCell", c.get(i).getContenuAvecTousLesContenusDesEnfants());
-						node ta = c.get(i).retourneFirstEnfant("text:a");
-						if(ta!=null) {
-							propertiesCell.put("TypeLien", ta.getAttributs().get("xlink:type"));
-							propertiesCell.put("Lien", ta.getAttributs().get("xlink:ref"));
-						}
-					}else {
-						propertiesCell.put("commentaire", c.get(i).getContenuAvecTousLesContenusDesEnfants());
-					}
+			ArrayList<String> paragraphesCellule = new ArrayList<>();
+			for (node paragraphe : cel.retourneAllEnfants("text:p")) {
+				String texte = paragraphe.getContenuAvecTousLesContenusDesEnfants();
+				if (paragraphe.getAllNameParents().contains("office:annotation")) {
+					propertiesCell.put("commentaire", texte);
+					continue;
 				}
+
+				paragraphesCellule.add(texte);
+				node lien = paragraphe.retourneFirstEnfant("text:a");
+				if (lien != null) {
+					propertiesCell.put("TypeLien", lien.getAttributs().get("xlink:type"));
+					propertiesCell.put("Lien", lien.getAttributs().get("xlink:ref"));
+				}
+			}
+			if (!paragraphesCellule.isEmpty()) {
+				// Le lecteur XML conserve les entités, contrairement aux sauts de ligne bruts.
+				propertiesCell.put("contenuCell", String.join("&#10;", paragraphesCellule));
 			}
 			
 			
@@ -2527,9 +2541,12 @@ public class Classeur2 {
 			}
 			
 			// graphique ancrer à la cellule
-			node g = cel.retourneFirstEnfant("draw:frame");
-			if(g!=null) {
-					Graph = new graphic(g, nod, indexStudent);
+			for (node cadre : cel.retourneAllEnfants("draw:frame")) {
+				graphic graphique = new graphic(cadre, nod, indexStudent);
+				if (graphique.diagrammeCharge) {
+					Graph = graphique;
+					break;
+				}
 			}
 			
 		}
@@ -2765,8 +2782,10 @@ public class Classeur2 {
 				if(v1.getAttributs().get("table:display")!=null) propertiesValidation.put("AfficheHelp", v1.getAttributs().get("table:display"));
 				v1 = v1.retourneFirstEnfant("text:p");
 				if(v1!=null) propertiesValidation.put("ContenuMessageHelp", v1.getContenuAvecTousLesContenusDesEnfants());
-			
-				v1 = v.retourneFirstEnfant("table:error-message");
+			}
+
+			v1 = v.retourneFirstEnfant("table:error-message");
+			if(v1!=null) {
 				if(v1.getAttributs().get("table:title")!=null) propertiesValidation.put("TitreError", v1.getAttributs().get("table:title"));
 				if(v1.getAttributs().get("table:display")!=null) propertiesValidation.put("AfficheError", v1.getAttributs().get("table:display"));
 				if(v1.getAttributs().get("table:message-type")!=null) propertiesValidation.put("TypeError", v1.getAttributs().get("table:message-type"));

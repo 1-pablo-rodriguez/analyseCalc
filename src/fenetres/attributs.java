@@ -186,7 +186,7 @@ public class attributs extends JFrame {
 		JButton btnOuStrictSEps = new JButton("≡ OU contient");
 		btnOuStrictSEps.addActionListener(e -> insererCode("≡", false));
 		btnOuStrictSEps.setIcon(new ImageIcon(attributs.class.getResource("/resources/oustrictsepsmini.png")));
-		definirInfobulleBouton(btnOuStrictSEps, "<html>Recherche l’un des fragments séparés par ≡ en ignorant les espaces et la casse.<br>"
+		definirInfobulleBouton(btnOuStrictSEps, "<html>Recherche l’un des fragments séparés par ≡ en ignorant les espaces, la casse et les apostrophes.<br>"
 				+ "Pour un seul fragment, placez ≡ à la fin.</html>");
 		panelCodes.add(btnOuStrictSEps);
 		

@@ -23,6 +23,18 @@ import calc.*;
 public class removeEvaluation {
 
 	public removeEvaluation(node evaluation) {
+		Path base = IndexBaseEvaluation.fichierActif();
+		if (IndexBaseEvaluation.estIndex(base)) {
+			try {
+				Path fichierConserve = IndexBaseEvaluation.supprimer(base, evaluation);
+				JOptionPane.showMessageDialog(null, "L’évaluation a été retirée de l’index.\n"
+						+ "Fichier XML conservé : " + fichierConserve.getFileName());
+			} catch (IOException e) {
+				JOptionPane.showMessageDialog(null, "Impossible de supprimer l’évaluation.\n" + e.getMessage(),
+						"Base des évaluations", JOptionPane.ERROR_MESSAGE);
+			}
+			return;
+		}
 		String directoryName = "";
 		
 		

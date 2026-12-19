@@ -202,13 +202,13 @@ public class evaluate extends JFrame {
 					chckbxfichiersEtudiants.setToolTipText("Décochez si les fichiers sont dans des dossiers nominatifs.");
 					chckbxfichiersEtudiants.setText("<html>Les fichiers des étudiants<b><br>ne sont pas</b> dans des dossiers nominatifs</html>");
 					lblImageDossierEtudiant.setIcon(new ImageIcon(getClass().getResource("/resources/fichieretudiant.png")));
-					commandes.evaluationChargeEnMemoire.getAttributs().put("fichierStudentMoodle", "true" );
+					mettreAJourOptionEvaluation("fichierStudentMoodle", true);
 				}else {
 					commandes.fichierStudentMoodle=false;
 					chckbxfichiersEtudiants.setToolTipText("Cochez si les fichiers ne sont pas dans des dossiers nominatifs.");
 					chckbxfichiersEtudiants.setText("<html>Les fichiers des étudiants<b><br>sont</b> dans des dossiers nominatifs</html>");
 					lblImageDossierEtudiant.setIcon(new ImageIcon(getClass().getResource("/resources/dossieretudiant.png")));
-					commandes.evaluationChargeEnMemoire.getAttributs().put("fichierStudentMoodle", "false" );
+					mettreAJourOptionEvaluation("fichierStudentMoodle", false);
 				}
 			}
 		});
@@ -235,13 +235,13 @@ public class evaluate extends JFrame {
 					chckPasDeProgression.setToolTipText("Décochez si vous voulez afficher le coef. de profression dans les feeedbacks.");
 					commandes.noAfficheProgression=true;
 					chckPasDeProgression.setText("<html><p><b>Ne pas afficher</b> le coefficient de<br>progression dans les feedbacks.</p></html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("noAfficheProgression", "true" );
+					mettreAJourOptionEvaluation("noAfficheProgression", true);
 					lblafficheprogression.setIcon(new ImageIcon(create.class.getResource("/resources/noafficheprogression.png")));
 				}else {
 					chckPasDeProgression.setToolTipText("Cochez si vous ne voulez pas afficher le coef. de profression dans les feeedbacks.");
 					chckPasDeProgression.setText("<html><p><b>Afficher</b> le coefficient de<br>progression dans les feedbacks.</p></html>");
 					commandes.noAfficheProgression=false;
-					commandes.evaluationChargeEnMemoire.getAttributs().put("noAfficheProgression", "false" );
+					mettreAJourOptionEvaluation("noAfficheProgression", false);
 					lblafficheprogression.setIcon(new ImageIcon(create.class.getResource("/resources/afficheprogression.png")));
 				}
 			}
@@ -270,13 +270,13 @@ public class evaluate extends JFrame {
 						lblNoFeedBack.setIcon(new ImageIcon(getClass().getResource("/resources/nofeedbackstudent.png")));
 						commandes.sansFeeback=true;
 						chckbxnoFeedback.setText("<html><b>Ne pas générer</b> des feedbacks<br>pour chaque étudiant.</html>");
-						commandes.evaluationChargeEnMemoire.getAttributs().put("sansFeeback", "true" );
+						mettreAJourOptionEvaluation("sansFeeback", true);
 					}else {
 						chckbxnoFeedback.setToolTipText("Cochez si vous ne voulez pas générer des feedbacks.");
 						lblNoFeedBack.setIcon(new ImageIcon(getClass().getResource("/resources/feedbackstudent.png")));
 						commandes.sansFeeback=false;
 						chckbxnoFeedback.setText("<html><b>Générer</b> des feedbacks<br>pour chaque étudiant.</html>");
-						commandes.evaluationChargeEnMemoire.getAttributs().put("sansFeeback", "false" );
+						mettreAJourOptionEvaluation("sansFeeback", false);
 					}
 			}
 		});
@@ -305,13 +305,13 @@ public class evaluate extends JFrame {
 					lblNoDeatail.setIcon(new ImageIcon(getClass().getResource("/resources/nodetailfeedback.png")));
 					commandes.noDetail=true;
 					chckbxNoDetail.setText("<html><b>Ne pas afficher</b> les détails des erreurs<br>dans les feedbacks.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("noDetail", "true" );
+					mettreAJourOptionEvaluation("noDetail", true);
 				}else {
 					lblNoDeatail.setIcon(new ImageIcon(getClass().getResource("/resources/detailfeedback.png")));
 					commandes.noDetail=false;
 					chckbxNoDetail.setToolTipText("Cochez si vous ne voulez pas afficher les détails de l'évaluation dans les feedbacks.");
 					chckbxNoDetail.setText("<html><b>Afficher</b> les détails des erreurs<br>dans les feedbacks.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("noDetail", "false" );
+					mettreAJourOptionEvaluation("noDetail", false);
 				}
 			}
 		});
@@ -341,13 +341,13 @@ public class evaluate extends JFrame {
 					lblnonote.setIcon(new ImageIcon(evaluate.class.getResource("/resources/nonotestudent.png")));
 					commandes.noNote=true;
 					chckbxNoNote.setText("<html><b>Ne pas afficher</b> les notes dans les feedbacks.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("noNote", "true" );
+					mettreAJourOptionEvaluation("noNote", true);
 				}else {
 					chckbxNoNote.setToolTipText("Cochez si vous ne voulez pas faire apparaître les notes dans les feedbacks.");
 					lblnonote.setIcon(new ImageIcon(evaluate.class.getResource("/resources/notestudent.png")));
 					commandes.noNote=false;
 					chckbxNoNote.setText("<html><b>Afficher</b> les notes dans les feedbacks.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("noNote", "false" );
+					mettreAJourOptionEvaluation("noNote", false);
 				}
 			}
 		});
@@ -366,10 +366,7 @@ public class evaluate extends JFrame {
 		chckbxZipfeedback.addItemListener(e -> {
 			commandes.zipfeedback = chckbxZipfeedback.isSelected();
 			lblnozip.setIcon(commandes.zipfeedback ? iconeZip : iconeSansZip);
-			node evaluation = commandes.evaluationChargeEnMemoire;
-			if (evaluation != null) {
-				evaluation.addAttribut("zipfeedback", Boolean.toString(commandes.zipfeedback));
-			}
+			mettreAJourOptionEvaluation("zipfeedback", commandes.zipfeedback);
 		});
 		
 		chckbxVerif = new JCheckBox("<html>Vérifier les correspondances<br>entre les fichiers remis</html>");
@@ -384,10 +381,7 @@ public class evaluate extends JFrame {
 		chckbxVerif.addItemListener(e -> {
 			commandes.verifHisto2 = chckbxVerif.isSelected();
 			lblVerifHistorique.setIcon(commandes.verifHisto2 ? iconeVerification : iconeSansVerification);
-			node evaluation = commandes.evaluationChargeEnMemoire;
-			if (evaluation != null) {
-				evaluation.addAttribut("verifHisto2", Boolean.toString(commandes.verifHisto2));
-			}
+			mettreAJourOptionEvaluation("verifHisto2", commandes.verifHisto2);
 		});
 		
 		lblCsvNote = new JLabel(new ImageIcon(evaluate.class.getResource("/resources/nocsvstudent.png")));
@@ -403,13 +397,13 @@ public class evaluate extends JFrame {
 					lblCsvNote.setIcon(new ImageIcon(evaluate.class.getResource("/resources/csvstudent.png")));
 					commandes.ecritNoteCSV=true;
 					chckCSVNotes.setText("<html><b>Ne pas créer</b> un fichier CSV<br>des notes.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("ecritNoteCSV", "true" );
+					mettreAJourOptionEvaluation("ecritNoteCSV", true);
 				}else {
 					chckCSVNotes.setToolTipText("Cochez si vous voulez importer les notes dans un fichier CSV.");
 					lblCsvNote.setIcon(new ImageIcon(evaluate.class.getResource("/resources/nocsvstudent.png")));
 					commandes.ecritNoteCSV=false;
 					chckCSVNotes.setText("<html><b>Créer</b> un fichier CSV<br>des notes.</html>");
-					commandes.evaluationChargeEnMemoire.getAttributs().put("ecritNoteCSV", "false" );
+					mettreAJourOptionEvaluation("ecritNoteCSV", false);
 				}
 			}
 		});
@@ -487,6 +481,13 @@ public class evaluate extends JFrame {
 		
 	}
 	
+	private static void mettreAJourOptionEvaluation(String attribut, boolean valeur) {
+		node evaluation = commandes.evaluationChargeEnMemoire;
+		if (evaluation != null) {
+			evaluation.addAttribut(attribut, Boolean.toString(valeur));
+		}
+	}
+
 	/**
 	 * Affichage de la fenêtre.
 	 * @return
@@ -1118,7 +1119,8 @@ public class evaluate extends JFrame {
 		public static StringBuilder afficheNodeCSV() {
 			StringBuilder sb = new StringBuilder();
 			if(commandes.fourniCSV) {
-				node filecsv = commandes.evaluationChargeEnMemoire.retourneFirstEnfantsByName("fileCSV");
+				node evaluation = commandes.evaluationChargeEnMemoire;
+				node filecsv = evaluation == null ? commandes.nodeCSV : evaluation.retourneFirstEnfantsByName("fileCSV");
 				String namelistStudent = "?";
 				if(filecsv.getAttributs().get("nameListStudent")!=null) namelistStudent = filecsv.getAttributs().get("nameListStudent");
 				

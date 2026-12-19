@@ -58,6 +58,8 @@ public class calculNombrePointEvaluation {
 			for (node cellule : ligne.retourneAllEnfants("cellule")) {
 				if (!cellule.isEvaluer()) continue;
 				int pointsCellule = pointsAttributs(cellule) + pointsAttributs(cellule.retourneFirstEnfant("propertiesCell"));
+				node validation = cellule.retourneFirstEnfant("validation");
+				if (validation != null && validation.isEvaluer()) pointsCellule += pointsAttributs(validation);
 				if (pointsCellule > 0) {
 					cellules.add(new PointsCellule(referenceCellule(cellule, ligne), pointsCellule));
 					points += pointsCellule;

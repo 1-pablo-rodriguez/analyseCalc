@@ -21,8 +21,8 @@ import javax.swing.SwingConstants;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
 
-import actions.actOpenBaseEvaluation;
 import baseEvaluation.chargeEvaluation;
+import baseEvaluation.IndexBaseEvaluation;
 import baseEvaluation.myTableBaseEvaluation;
 import net.miginfocom.swing.MigLayout;
 
@@ -40,7 +40,7 @@ public class chargeBaseAuDemarrage extends JFrame {
 	private final JButton btnCheminVersBaseDonnees = new JButton("<html>Travailler avec une autre base<br>d'évaluation</html>");
 	private final JPanel panelGauche = new JPanel();
 	private final JPanel panelDroite = new JPanel();
-	private final JLabel label = new JLabel(calc.commandes.PathBaseEvaluations);
+	private final JLabel label = new JLabel(IndexBaseEvaluation.fichierActif().toString());
 	
 	public chargeBaseAuDemarrage() {
 	    setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -60,6 +60,7 @@ public class chargeBaseAuDemarrage extends JFrame {
 	
 		model.addOrUpdate();
 		table = new JTable(model);
+		table.getColumnModel().getColumn(myTableBaseEvaluation.COLONNE_NIVEAU).setPreferredWidth(120);
 	    scrollPane = new JScrollPane(table);
 	 
 	    //Add the scroll pane to this panel.
@@ -144,8 +145,8 @@ private void ListenerAction() {
 					 System.out.println("double clicked");
 					if(lsm!=null) {
 						 if (!lsm.isSelectionEmpty()) {
-							 indexSelect = lsm.getMinSelectionIndex();
-							 chargeEvaluation.chargeEnMémoireEvaluationSelected(indexSelect);
+							 indexSelect = table.convertRowIndexToModel(lsm.getMinSelectionIndex());
+							 if (!chargeEvaluation.chargeEnMémoireEvaluationSelected(indexSelect)) return;
 							 calc.commandes.IndexEvaluationCharger = indexSelect;
 							 evaluate.getInstance();
 							 dispose();
@@ -164,10 +165,8 @@ private void ListenerAction() {
 		public void actionPerformed(ActionEvent e) {
 			new ChargePathBaseEvaluation(false);
 			if(!ChargePathBaseEvaluation.isErreurLecture()) {
-				new actOpenBaseEvaluation();
-				label.setText(calc.commandes.PathBaseEvaluations);
+				label.setText(IndexBaseEvaluation.fichierActif().toString());
 				model.addOrUpdate();
-				table = new JTable(model);
 				revalidate();
 			}
 		}

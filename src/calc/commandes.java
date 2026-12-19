@@ -177,7 +177,8 @@ public class commandes {
 	public static final String ATTRIBUT_CONTROLE_DUREE_EVALUATION = "controleDureeEvaluation";
 	public static int dureeEvaluationMinutes = 0;
 	public static boolean controleDureeEvaluation = false;
-	public static int analysis_nbr_Ligne_maxi = 130;
+	private static final int NOMBRE_MAXIMAL_LIGNES_PAR_DEFAUT = 130;
+	public static int analysis_nbr_Ligne_maxi = NOMBRE_MAXIMAL_LIGNES_PAR_DEFAUT;
 	public static int NbrColonneMax = 30;
 	
 	public static int analyse_nombreAuteurMaximum = 1;
@@ -251,7 +252,7 @@ public class commandes {
 		 analysis_filename = "";
 		 analysis_nbr_feuilles = 0;
 		 analysis_producteur = "";
-		 analysis_nbr_Ligne_maxi = 50;
+		 analysis_nbr_Ligne_maxi = NOMBRE_MAXIMAL_LIGNES_PAR_DEFAUT;
 		
 		
 		//** Variables pour l'interface du logiciel

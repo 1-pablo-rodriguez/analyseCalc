@@ -2,7 +2,6 @@ package baseEvaluation;
 
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import javax.swing.table.AbstractTableModel;
 import xml.node;
@@ -13,9 +12,12 @@ import xml.node;
  *
  */
 public class myTableBaseEvaluation  extends AbstractTableModel{
+	public static final int COLONNE_NIVEAU = 1;
+	private static final List<String> NOMS_COLONNES = List.of(
+			"Nom de l'évaluation", "Niveau", "Date de création", "Date de modification",
+			"Titre de l'exercice", "Propriété personnalisé Sujet", "Nom du fichier d'analyse");
 	private List<node> evaluationsAffichees = List.of();
-	private String[][] evaluation = new String[0][6]; 
-	private List<String> columNames = new ArrayList<>(Arrays.asList(new String[] {"Nom de l'évaluation","Date de création","Date de modification","Titre de l'exercice","Propriété personnalisé Sujet","Nom du fichier d'analyse"}));
+	private String[][] evaluation = new String[0][NOMS_COLONNES.size()];
 	/**
 	 * 
 	 */
@@ -28,7 +30,7 @@ public class myTableBaseEvaluation  extends AbstractTableModel{
 
 	@Override
 	public int getColumnCount() {
-		return columNames.size();
+		return NOMS_COLONNES.size();
 	}
 
 	@Override
@@ -43,8 +45,9 @@ public class myTableBaseEvaluation  extends AbstractTableModel{
 		fireTableCellUpdated(rowIndex, columnIndex);
 	}
 
+	@Override
 	public String getColumnName(int column) {
-        return columNames.get(column);
+        return NOMS_COLONNES.get(column);
     }
 	
 	public String getNameEvaluation(int rowIndex){
@@ -58,30 +61,35 @@ public class myTableBaseEvaluation  extends AbstractTableModel{
 	
 	public void addOrUpdate() {
 		evaluationsAffichees = new ArrayList<>(calc.commandes.evaluationsBase.getEnfants());
-		evaluation = new String[evaluationsAffichees.size()][columNames.size()];
+		evaluation = new String[evaluationsAffichees.size()][NOMS_COLONNES.size()];
 		for(int i = 0 ; i<evaluationsAffichees.size();i++) {
 			node evaluationAffichee = evaluationsAffichees.get(i);
 			String dateCreation ="";
-			evaluation[i][0] = evaluationAffichee.getAttributs().get("name");
+			evaluation[i][0] = lireAttribut(evaluationAffichee, "name");
+			evaluation[i][COLONNE_NIVEAU] = lireAttribut(evaluationAffichee, "niveau");
 			if(evaluationAffichee.getAttributs().get("date")!=null) {
 				dateCreation = calcul.formatDateWriter.DateEnClairFR( calcul.formatDateWriter.DateLibreOffice(evaluationAffichee.getAttributs().get("date") ));
 			}
-			evaluation[i][1] = dateCreation;
+			evaluation[i][2] = dateCreation;
 			if(evaluationAffichee.getAttributs().get("dateModification")!=null) {
-				evaluation[i][2] =  calcul.formatDateWriter.DateEnClairFR( calcul.formatDateWriter.DateLibreOffice(evaluationAffichee.getAttributs().get("dateModification") ));
+				evaluation[i][3] =  calcul.formatDateWriter.DateEnClairFR( calcul.formatDateWriter.DateLibreOffice(evaluationAffichee.getAttributs().get("dateModification") ));
 			}else {
-				evaluation[i][2] =  dateCreation;
+				evaluation[i][3] = dateCreation;
 			}
 			node fichier = evaluationAffichee.retourneFirstEnfant("classeur");
 			if(fichier!=null) {
-				evaluation[i][3] = fichier.getAttributs().get("titre");
-				evaluation[i][4] = fichier.getAttributs().get("metaSujet");
-				evaluation[i][5] = fichier.getAttributs().get("analysis_filename");
+				evaluation[i][4] = lireAttribut(fichier, "titre");
+				evaluation[i][5] = fichier.getAttributs().get("metaSujet");
+				evaluation[i][6] = lireAttribut(fichier, "analysis_filename");
 			}
 		}
 		fireTableDataChanged();
     }
 
+	private static String lireAttribut(node source, String attribut) {
+		String valeur = source.getAttributs().get(attribut);
+		return valeur == null ? "" : node.decoderEntitesXML(valeur);
+	}
 
 	
 }

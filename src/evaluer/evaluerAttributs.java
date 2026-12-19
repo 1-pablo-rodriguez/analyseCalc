@@ -48,7 +48,7 @@ public class evaluerAttributs {
 			for (node nFormatConditionnelSujet : nSujet.getEnfants()) {
 				if (!"formatConditionnel".equals(nFormatConditionnelSujet.getNameNode())) continue;
 				String refRegle = "formatConditionnel:" + ++numeroRegle;
-				ajouterSousTitres(nFormatConditionnelSujet, nAnalyse.retourneLastEnfant("formatsConditionnels"));
+				ajouterPresentation(nFormatConditionnelSujet, nAnalyse.retourneLastEnfant("formatsConditionnels"));
 				node nFormatConditionnelEtudiant = trouveLeFormatConditionnelEtudiant(nFormatConditionnelSujet.getAttributs().get("condition"), nodeEtudiant);
 				evaluerAttributFormatConditionnel(nFormatConditionnelSujet, nFormatConditionnelEtudiant, refRegle);
 				evaluerAttributStyleFormatConditionnel(nFormatConditionnelSujet, nFormatConditionnelEtudiant, refRegle);
@@ -60,7 +60,8 @@ public class evaluerAttributs {
 		}
 	}
 
-	static boolean copierSousTitres(node sujet, node analyse) {
+	static boolean copierPresentation(node sujet, node analyse) {
+		if (Boolean.parseBoolean(sujet.getAttributs().get("saut"))) analyse.saut(true);
 		boolean titreCopie = false;
 		for (String nom : ATTRIBUTS_SOUS_TITRES) {
 			String texte = sujet.getAttributs().get(nom);
@@ -72,10 +73,11 @@ public class evaluerAttributs {
 		return titreCopie;
 	}
 
-	private static void ajouterSousTitres(node sujet, node analyse) {
-		if (sujet.getAttributs().get("titre2") == null && sujet.getAttributs().get("titre3") == null) return;
+	private static void ajouterPresentation(node sujet, node analyse) {
+		boolean saut = Boolean.parseBoolean(sujet.getAttributs().get("saut"));
+		if (!saut && sujet.getAttributs().get("titre2") == null && sujet.getAttributs().get("titre3") == null) return;
 		node sousTitre = new node("sousTitre");
-		if (copierSousTitres(sujet, sousTitre)) analyse.addEnfant(sousTitre);
+		if (copierPresentation(sujet, sousTitre) || saut) analyse.addEnfant(sousTitre);
 	}
 	
 	/**
@@ -84,7 +86,7 @@ public class evaluerAttributs {
 	private void evaluerAttributColonne() {
 		node analyseColonne = new node("colonne", null, "RefColonne", nSujet.getAttributs().get("RefColonne"));
 		sectionsCommentaires.put(nSujet, analyseColonne);
-		copierSousTitres(nSujet, analyseColonne);
+		copierPresentation(nSujet, analyseColonne);
 		nAnalyse.retourneLastEnfant("feuille").addEnfant(analyseColonne);
 		for (Map.Entry<String, String> entry : nSujet.getAttributs().entrySet()){
 			if(nSujet.isAttributEvaluer(entry.getKey())) {
@@ -107,7 +109,7 @@ public class evaluerAttributs {
 	    sectionsCommentaires.put(nSujet, analyseLigne);
 	    nAnalyse.retourneLastEnfant("feuille").addEnfant(analyseLigne);
 			if(nSujet.isEvaluer()) {
-				copierSousTitres(nSujet, analyseLigne);
+				copierPresentation(nSujet, analyseLigne);
 				
 				if(nSujet.getAttributs().get("titre1")!=null) {
 					nAnalyse.retourneLastEnfant("ligne").addAttribut("titre1", nSujet.getAttributs().get("titre1"));
@@ -129,7 +131,7 @@ public class evaluerAttributs {
 	 */
 	private void evaluerAttributPropertiesRow(node propertiesRow, node ligneEtudiant) {
 	    if (propertiesRow == null || !propertiesRow.isEvaluer()) return;
-	    ajouterSousTitres(propertiesRow, nAnalyse.retourneLastEnfant("ligne"));
+	    ajouterPresentation(propertiesRow, nAnalyse.retourneLastEnfant("ligne"));
 
 	    node propertiesRowEtudiant = null;
 	    if (ligneEtudiant != null) {
@@ -163,7 +165,7 @@ public class evaluerAttributs {
 				node analyseCellule = new node("cellule", null, "RefLigne", cellule.getAttributs().get("RefLigne"), "RefColonne", cellule.getAttributs().get("RefColonne"));
 				if (celluleEtudiant == null) analyseCellule.addAttribut(GroupesPoints.CELLULE_ABSENTE, "true");
 				sectionsCommentaires.put(cellule, analyseCellule);
-				copierSousTitres(cellule, analyseCellule);
+				copierPresentation(cellule, analyseCellule);
 				nAnalyse.retourneLastEnfant("ligne").addEnfant(analyseCellule);
 				String titre = cellule.getAttributs().get("titre1");
 				if (titre != null && !titre.isBlank()) {
@@ -178,6 +180,7 @@ public class evaluerAttributs {
 					}
 				}
 				evaluerAttributPropertiesCell(cellule.retourneFirstEnfant("propertiesCell"), celluleEtudiant, proprietesEtudiant);
+				evaluerAttributValidation(cellule.retourneFirstEnfant("validation"), celluleEtudiant, analyseCellule);
 			}
 		}	
 	}
@@ -189,7 +192,7 @@ public class evaluerAttributs {
 	 */
 	private void evaluerAttributPropertiesCell(node propertiesCell, node celluleEtudiant, node proprietesEtudiant) {
 		if (propertiesCell == null) return;
-		ajouterSousTitres(propertiesCell, nAnalyse.retourneLastEnfant("cellule"));
+		ajouterPresentation(propertiesCell, nAnalyse.retourneLastEnfant("cellule"));
 		outils comparaison = new outils();
 		for (Map.Entry<String, String> entry : propertiesCell.getAttributs().entrySet()) {
 			String attribut = entry.getKey();
@@ -226,6 +229,25 @@ public class evaluerAttributs {
 		return valeur == null && "contenuCell".equalsIgnoreCase(attribut)
 				? autreNiveau.getAttributs().get("contenuCell") : valeur;
 	}
+
+	private void evaluerAttributValidation(node validationSujet, node celluleEtudiant, node analyseCellule) {
+		if (validationSujet == null || !validationSujet.isEvaluer()) return;
+
+		node validationEtudiant = celluleEtudiant == null ? null : celluleEtudiant.retourneFirstEnfant("validation");
+		boolean validationAbsente = validationEtudiant == null
+				|| Boolean.parseBoolean(validationEtudiant.getAttributs().get("empty"));
+		sectionsCommentaires.put(validationSujet, analyseCellule);
+		ajouterPresentation(validationSujet, analyseCellule);
+		outils comparaison = new outils();
+		for (Map.Entry<String, String> critere : validationSujet.getAttributs().entrySet()) {
+			String attribut = critere.getKey();
+			if (!validationSujet.isAttributEvaluer(attribut)) continue;
+			String valeurEtudiant = validationEtudiant == null ? null : validationEtudiant.getAttributs().get(attribut);
+			node resultat = comparaison.Compare("validation", attribut, critere.getValue(), valeurEtudiant,
+					validationAbsente ? "Validation absente" : "Attribut absent");
+			analyseCellule.addEnfant(EmpreinteErreurs.reporterSuivi(validationSujet, resultat));
+		}
+	}
 	
 	/**
 	 * Evaluer les attributs du node formatConditionnel.<br>
@@ -249,7 +271,7 @@ public class evaluerAttributs {
 		node styleFormatConditionnel = nFormatConditionnelSujet.retourneFirstEnfant("styleFormatConditionnel");
 		if(styleFormatConditionnel==null) return;
 		if(styleFormatConditionnel.isEvaluer()) {
-			ajouterSousTitres(styleFormatConditionnel, nAnalyse.retourneLastEnfant("formatsConditionnels"));
+			ajouterPresentation(styleFormatConditionnel, nAnalyse.retourneLastEnfant("formatsConditionnels"));
 			node styleFormatConditionnelEtudiant = null;
 			if(nFormatConditionnelEtudiant!=null) styleFormatConditionnelEtudiant = nFormatConditionnelEtudiant.retourneFirstEnfant("styleFormatConditionnel");
 			for (Map.Entry<String, String> entry : styleFormatConditionnel.getAttributs().entrySet()){
@@ -285,7 +307,7 @@ public class evaluerAttributs {
 		for (node enfant : nSujet.getEnfants()) {
 			if(enfant.isEvaluer()) {
 				String refElement = enfant.getNameNode() + ":" + ++numeroElement;
-				ajouterSousTitres(enfant, nAnalyse.retourneLastEnfant("graphic"));
+				ajouterPresentation(enfant, nAnalyse.retourneLastEnfant("graphic"));
 				node enfantEtudiant = trouveEnfantGraphicEtudiant(enfant.getNameNode());
 				for (Map.Entry<String, String> entry : enfant.getAttributs().entrySet()){
 					if(enfant.isAttributEvaluer(entry.getKey())) {
@@ -302,7 +324,7 @@ public class evaluerAttributs {
 	/**
 	 * Trouve le node formatConditionnel de l'étudiant parmi les nodes de formatsConditionnelsEtudiant.<br>
 	 * Pour trouver le node formatConditionnel de l'étudiant, référence à condition.<br>
-	 * Une condition avec ¦ utilise la même comparaison que son évaluation.
+	 * Une condition avec ¦ utilise la même comparaison que son évaluation. Avec ≡, les apostrophes sont ignorées.
 	 * @param condition
 	 * @param formatsConditionnelsEtudiant
 	 * @return
@@ -313,6 +335,8 @@ public class evaluerAttributs {
 		if (separateurBareme >= 0) condition = condition.substring(0, separateurBareme);
 
 		boolean contientLitteral = condition.contains("¦");
+		boolean ignorerApostrophes = !contientLitteral && condition.contains("≡");
+		if (ignorerApostrophes) condition = outils.supprimerApostrophes(condition);
 		String[] options = contientLitteral ? new String[0] : condition.replaceAll("\\s+", "").toLowerCase().split("[≡↑¢]");
 		outils comparaison = new outils();
 		for (node enfantEtudiant : formatsConditionnelsEtudiant.retourneAllEnfants("formatConditionnel")) {
@@ -323,7 +347,8 @@ public class evaluerAttributs {
 				if ("true".equals(resultat.getAttributs().get("correct"))) return enfantEtudiant;
 				continue;
 			}
-			String valeurNormalisee = valeurEtudiant.replaceAll("\\s+", "").toLowerCase();
+			String valeurNormalisee = (ignorerApostrophes ? outils.supprimerApostrophes(valeurEtudiant) : valeurEtudiant)
+					.replaceAll("\\s+", "").toLowerCase();
 			for (String option : options) {
 				if (valeurNormalisee.equals(option)) return enfantEtudiant;
 			}

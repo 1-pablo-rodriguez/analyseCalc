@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.text.ParseException;
 import java.util.Date;
 
@@ -20,16 +19,7 @@ public class CreerBaseParDefautEvaluation {
 
 
 	public Boolean isExist() throws IOException {
-		File file = null;
-		String	directoryName = Paths.get("").toAbsolutePath().toString();
-		 
-		if(calc.commandes.os.contains("Win")) {
-			System.out.println("OS Win");
-			file = new File(directoryName + "\\" + "base_evaluations_analyseCalc.xml");
-		}else {
-			System.out.println("OS Mac");
-			file = new File(directoryName + "/" + "base_evaluations_analyseCalc.xml");
-		}
+		File file = IndexBaseEvaluation.fichierParDefaut().toFile();
 
 		System.out.println("Path vers la base par défaut = " + file.getAbsolutePath());
 		
@@ -50,7 +40,7 @@ public class CreerBaseParDefautEvaluation {
 			}
 			
 		}
-		return new recupeNodeBaseEvaluations().isHasEvaluation();
+		return recupeNodeBaseEvaluations.chargerBaseParDefaut().isHasEvaluation();
 		
 	}
 	

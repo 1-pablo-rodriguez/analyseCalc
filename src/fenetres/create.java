@@ -12,6 +12,7 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.File;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
@@ -22,6 +23,7 @@ import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenu;
@@ -39,6 +41,7 @@ import javax.swing.JTree;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UnsupportedLookAndFeelException;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.plaf.SplitPaneUI;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -81,6 +84,7 @@ import actions.actTotalPointNode;
 import actions.actUpNode;
 import calc.commandes;
 import evaluer.GroupesPoints;
+import evaluer.PointsPlus;
 import menu.CreatePopupMenu;
 import net.miginfocom.swing.MigLayout;
 import xml.node;
@@ -132,6 +136,11 @@ public final class create extends JFrame {
 				if (chemin.getLastPathComponent() instanceof DefaultMutableTreeNode selection
 					&& selection.getUserObject() instanceof node nod && node.NOM_GROUPE_POINTS.equals(nod.getNameNode())) {
 					if (e.getClickCount() == 2) editerGroupePoints();
+					return;
+				}
+				if (chemin.getLastPathComponent() instanceof DefaultMutableTreeNode selection
+						&& selection.getUserObject() instanceof node nod && PointsPlus.NOM.equals(nod.getNameNode())) {
+					if (e.getClickCount() == 2) editerPointsPlus();
 					return;
 				}
 				if (chemin.getLastPathComponent() instanceof DefaultMutableTreeNode selection
@@ -933,16 +942,114 @@ public final class create extends JFrame {
 		}
 	}
 
+	public static void editerPointsPlus() {
+		DefaultMutableTreeNode selection = getSelectNode();
+		if (selection == null || !(selection.getUserObject() instanceof node noeud)
+				|| !(tree.getModel() instanceof DefaultTreeModel modele)) return;
+		boolean ajout = "classeur".equals(noeud.getNameNode());
+		if (!ajout && !PointsPlus.NOM.equals(noeud.getNameNode())) return;
+		if (ajout && !noeud.retourneAllEnfants(PointsPlus.NOM).isEmpty()) {
+			JOptionPane.showMessageDialog(tree, "Un nœud POINTSPLUS existe déjà. Sélectionnez-le pour le modifier.");
+			return;
+		}
+		JTextField bareme = new JTextField(noeud.getAttributs().getOrDefault(PointsPlus.BAREME, "5"), 12);
+		JComboBox<String> evaluer = new JComboBox<String>(new String[]{"true", "false"});
+		evaluer.setSelectedItem(ajout || noeud.isEvaluer() ? "true" : "false");
+		JTextField cheminImage = new JTextField(ajout ? "" : node.decoderEntitesXML(
+				noeud.getAttributs().getOrDefault(PointsPlus.IMAGE, "")), 28);
+		JPanel panneau = new JPanel(new GridLayout(0, 2, 8, 8));
+		panneau.add(new JLabel("Barème POINTSPLUS"));
+		panneau.add(bareme);
+		panneau.add(new JLabel("Évaluer"));
+		panneau.add(evaluer);
+		panneau.add(new JLabel("Image PNG (facultative)"));
+		panneau.add(creerPanneauImagePng(cheminImage));
+		while (JOptionPane.showConfirmDialog(tree, panneau, "Notation manuelle POINTSPLUS",
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+			String valeur;
+			try {
+				valeur = PointsPlus.lireBareme(bareme.getText()).toPlainString();
+			} catch (IllegalArgumentException erreur) {
+				JOptionPane.showMessageDialog(tree, erreur.getMessage(), "POINTSPLUS", JOptionPane.WARNING_MESSAGE);
+				continue;
+			}
+			node manuel = ajout ? new node(PointsPlus.NOM) : noeud;
+			manuel.addAttribut(PointsPlus.BAREME, valeur);
+			manuel.addAttribut("evaluer", (String) evaluer.getSelectedItem());
+			manuel.addAttribut(PointsPlus.IMAGE, cheminImage.getText().strip());
+			if (ajout) {
+				noeud.addEnfant(manuel);
+				DefaultMutableTreeNode branche = new DefaultMutableTreeNode(manuel);
+				modele.insertNodeInto(branche, selection, selection.getChildCount());
+				TreePath chemin = new TreePath(branche.getPath());
+				tree.setSelectionPath(chemin);
+				tree.scrollPathToVisible(chemin);
+			} else {
+				modele.nodeChanged(selection);
+			}
+			afficherNoeudSelectionne();
+			return;
+		}
+	}
+
+	private static JPanel creerPanneauImagePng(JTextField cheminImage) {
+		JButton choisirImage = new JButton("Parcourir…");
+		JPanel panneauImage = new JPanel(new BorderLayout(6, 0));
+		panneauImage.add(cheminImage, BorderLayout.CENTER);
+		panneauImage.add(choisirImage, BorderLayout.EAST);
+		choisirImage.addActionListener(e -> {
+			JFileChooser choix = new JFileChooser();
+			choix.setDialogTitle("Choisir une image PNG");
+			choix.setFileFilter(new FileNameExtensionFilter("Images PNG (*.png)", "png"));
+			choix.setAcceptAllFileFilterUsed(false);
+			choix.setFileSelectionMode(JFileChooser.FILES_ONLY);
+			if (!cheminImage.getText().isBlank()) choix.setSelectedFile(new File(cheminImage.getText().strip()));
+			if (choix.showOpenDialog(panneauImage) == JFileChooser.APPROVE_OPTION) {
+				cheminImage.setText(choix.getSelectedFile().getAbsolutePath());
+			}
+		});
+		return panneauImage;
+	}
+
 	private static void modifierCommentaire(node commentaire) {
 		JTextArea champ = new JTextArea(commentaire.lireTexteCommentaire(), 8, 42);
 		champ.setLineWrap(true);
 		champ.setWrapStyleWord(true);
+		boolean communication = "communication".equals(commentaire.getNameNode());
+		JComboBox<String> evaluer = new JComboBox<String>(new String[]{"true", "false"});
+		evaluer.setSelectedItem(Boolean.toString(commentaire.isEvaluer()));
+		JComboBox<String> affichageImage = new JComboBox<String>(new String[]{"true", "false"});
+		affichageImage.setSelectedItem(Boolean.toString(Boolean.parseBoolean(commentaire.getAttributs().get("affichageimage"))));
+		JTextField cheminImage = new JTextField(node.decoderEntitesXML(
+				commentaire.getAttributs().getOrDefault("image", "")), 28);
+		JPanel panneau = new JPanel(new BorderLayout(0, 8));
+		panneau.add(new JScrollPane(champ), BorderLayout.CENTER);
+		if (communication) {
+			JPanel options = new JPanel(new GridLayout(0, 2, 8, 8));
+			options.add(new JLabel("Évaluer"));
+			options.add(evaluer);
+			options.add(new JLabel("Affichage de l'image"));
+			options.add(affichageImage);
+			options.add(new JLabel("Image PNG"));
+			options.add(creerPanneauImagePng(cheminImage));
+			panneau.add(options, BorderLayout.SOUTH);
+		}
 		String[] boutons = {"Valider", "Supprimer le texte", "Annuler"};
-		int choix = JOptionPane.showOptionDialog(tree, new JScrollPane(champ), "Commentaire",
+		int choix = JOptionPane.showOptionDialog(tree, panneau, communication ? "Communication" : "Commentaire",
 			JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, boutons, boutons[0]);
 		if (choix != 0 && choix != 1) return;
 
 		commentaire.enregistrerTexteCommentaire(choix == 0 ? champ.getText() : "");
+		if (choix == 0 && communication) {
+			commentaire.addAttribut("evaluer", (String) evaluer.getSelectedItem());
+			commentaire.addAttribut("affichageimage", (String) affichageImage.getSelectedItem());
+			commentaire.addAttribut("image", cheminImage.getText().strip());
+		}
+		DefaultMutableTreeNode selection = getSelectNode();
+		if (selection != null && selection.getUserObject() == commentaire
+				&& tree.getModel() instanceof DefaultTreeModel modele) {
+			modele.nodeChanged(selection);
+		}
 		afficherNoeudSelectionne();
 	}
 

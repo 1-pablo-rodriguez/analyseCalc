@@ -34,6 +34,11 @@ import xml.node;
  *
  */
 public class ecritureBaseEvaluation {
+	private boolean enregistree;
+
+	boolean isEnregistree() {
+		return enregistree;
+	}
 
 	private static final Pattern BALISE_XML = Pattern.compile(
 			"<!--.*?-->|<!\\[CDATA\\[.*?\\]\\]>|<\\?.*?\\?>|<(/?)([\\p{L}_:][\\p{L}\\p{M}\\p{N}_.:-]*)(?=[\\s/>])(?:[^<>\"']++|\"[^\"]*\"|'[^']*')*+>",
@@ -53,8 +58,11 @@ public class ecritureBaseEvaluation {
 				|| Math.abs(ligne - destination) != 1) {
 			throw new IOException("Les deux lignes à échanger doivent être voisines dans la base.");
 		}
-		Path dossier = commandes.PathBaseEvaluationDefaut ? Path.of("") : Path.of(commandes.PathBaseEvaluations);
-		Path fichier = dossier.resolve(commandes.NameBaseEvaluations).toAbsolutePath();
+		Path fichier = IndexBaseEvaluation.fichierActif();
+		if (IndexBaseEvaluation.estIndex(fichier)) {
+			IndexBaseEvaluation.echanger(fichier, ligne, destination, nombreAffiche, selection, voisine);
+			return;
+		}
 		String original = Files.readString(fichier);
 		List<EvaluationXml> evaluations = trouverEvaluations(original);
 		if (evaluations.size() != nombreAffiche || !evaluations.get(ligne).correspondA(selection)
@@ -146,6 +154,10 @@ public class ecritureBaseEvaluation {
 	 * @param evaluation
 	 */
 	public ecritureBaseEvaluation(node evaluation) {
+		this(evaluation, false);
+	}
+
+	ecritureBaseEvaluation(node evaluation, boolean nouvelle) {
 		String directoryName = "";
 	
 			
@@ -182,7 +194,7 @@ public class ecritureBaseEvaluation {
 				Pattern p = Pattern.compile("<evaluation\\b[^>]*\\sdate=\"" + dateEvaluation + "\"[^>]*>.*?</evaluation>");
 				Matcher m = p.matcher(baseToString);
 				
-				if(m.find()) {
+				if (!nouvelle && m.find()) {
 					//Supprime le node évluation pour le remplacer par le nouveau.
 					debut = baseToString.substring(0,m.start());
 					fin = baseToString.substring(m.end());
@@ -190,7 +202,7 @@ public class ecritureBaseEvaluation {
 					XMLBase = debut + evaluation.ecritureXML().toString() + fin;
 				}else {
 					//Ajoute une nouvelle évaluation au début de la base
-					p = Pattern.compile("<evaluationsCalc.*?>");
+					p = Pattern.compile("<evaluations(?:Calc)?\\b[^>]*>");
 					m = p.matcher(baseToString);
 					if(m.find()) {
 						debut = baseToString.substring(0,m.end());
@@ -202,6 +214,7 @@ public class ecritureBaseEvaluation {
 						JLabel texte = new JLabel("<html><h1>Problème avec la base de données des évaluations</h1><p>Il semble que ce n'est pas la base de données des évaluations.</p>"
 								+ "<p>"+ file.getAbsolutePath() +"</p></html>");
 						JOptionPane.showMessageDialog(frame, texte);
+						return;
 			        } 
 				}
 				
@@ -214,6 +227,7 @@ public class ecritureBaseEvaluation {
 						BufferedWriter  fichier = Files.newBufferedWriter(outputFilePath, StandardCharsets.UTF_8);
 						fichier.write(XMLBase);
 						fichier.close();
+						enregistree = true;
 						
 						JFrame frame = new JFrame();
 						JLabel texte = new JLabel("<html><h1>Enregistrement réussi</h1><p>L'évaluation <b>"+evaluation.getAttributs().get("name")+ "</b> a été enregistrée dans la base de données.</p>"

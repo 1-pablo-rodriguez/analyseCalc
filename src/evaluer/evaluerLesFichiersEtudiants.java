@@ -122,6 +122,13 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		}
 		boolean zipperFeedbacks = commandes.zipfeedback;
 		Path dossierFeedbacks = Paths.get(commandes.path);
+		PointsPlus pointsPlus;
+		try {
+			pointsPlus = PointsPlus.charger(commandes.sujet, dossierFeedbacks);
+		} catch (IllegalArgumentException erreur) {
+			txt.setText("L’évaluation ne peut pas commencer. POINTSPLUS invalide.\n" + erreur.getMessage());
+			return;
+		}
 		
 		commandes.message = new StringBuilder();
 		commandes.message.append(baliseStyle.balise());
@@ -333,6 +340,23 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		List<GroupeEmpreinte> groupesEmpreintes = grouperEmpreintesIdentiques(remisesParEmpreinte);
 		appliquerPenaliteErreursIdentiques(groupesEmpreintes);
 
+		StringBuilder bilanPointsPlus = new StringBuilder();
+		if (pointsPlus != null) {
+			bilanPointsPlus.append("Bilan POINTSPLUS\n");
+			if (!pointsPlus.erreurDossier().isEmpty()) bilanPointsPlus.append(pointsPlus.erreurDossier()).append('\n');
+			for (creerNodeEvaluationEtudiant analyse : analyses) {
+				var attributs = analyse.getAttributs();
+				pointsPlus.appliquer(analyse, attributs.get("nomEtudiant"), attributs.get(creerNodeEvaluationEtudiant.ATTRIBUT_NOM_CLASSEUR_REMIS));
+				analyse.calculResultatDuNode();
+				bilanPointsPlus.append(attributs.get("nomEtudiant")).append(" — ")
+						.append(attributs.get(PointsPlus.NOTE)).append(" / ").append(attributs.get(PointsPlus.BAREME));
+				if (attributs.containsKey(PointsPlus.AVERTISSEMENT)) {
+					bilanPointsPlus.append(" — ").append(attributs.get(PointsPlus.AVERTISSEMENT)).append(" (note provisoire)");
+				}
+				bilanPointsPlus.append('\n');
+			}
+			bilanPointsPlus.append('\n');
+		}
 		StringBuilder fichierCSV = new StringBuilder("nomEtudiant;note;pourcentage\n");
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
 			String csv = analyse.retourneFirstEnfant("csv").lireTexteXML();
@@ -376,12 +400,13 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		String controleDates = verifierDates && debutControle == null
 				? "Contrôle des dates non effectué : la date de début est absente ou invalide.\n" : "";
 		String finEvaluation = "** FIN**\n\n" + bilanDesNotes(notes) + "\n"
+				+ bilanPointsPlus
 				+ bilanDesPointsParSeconde(distribution, analyses.size())
 				+ bilanDesDureesSousLeMinimum(analyses, dureeEditionMinimale)
-				+ bilanDesPenalitesEdition(analyses)
+				+ bilanDesPenalitesEdition(analyses, pointsPlus != null)
 				+ bilanDesReperes(analyses)
 				+ bilanDesEmpreintes(groupesEmpreintes)
-				+ bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages) + "\n" + controleDates + bilanArchive;
+				+ bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages, pointsPlus != null) + "\n" + controleDates + bilanArchive;
 		SwingUtilities.invokeLater(() -> {
 			txt.setText(finEvaluation + txt.getText());
 			txt.setCaretPosition(0);
@@ -452,7 +477,8 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		int nombreNotes = notes.length;
 		if (nombreNotes == 0) return null;
 
-		double bareme = Double.parseDouble(analyses.get(0).getAttributs().get("bareme"));
+		var attributs = analyses.get(0).getAttributs();
+		double bareme = creerNodeEvaluationEtudiant.baremeFinal(attributs::get, Double.parseDouble(attributs.get("bareme")));
 		double seuil = bareme / 2;
 		double moyenne = Arrays.stream(notes).average().orElseThrow();
 		double mediane = notes[nombreNotes / 2];
@@ -619,7 +645,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		long nombreNotesRameneesAZero = analyses.stream().filter(creerNodeEvaluationEtudiant::aUneNoteRameneeAZero).count();
 		long nombreNotesDiviseesParDeux = analyses.stream().map(creerNodeEvaluationEtudiant::getAttributs)
 				.filter(attributs -> Boolean.parseBoolean(attributs.get(creerNodeEvaluationEtudiant.ATTRIBUT_NOTE_DIVISEE_ERREURS_IDENTIQUES))
-						&& Double.parseDouble(attributs.get("noteFinale")) > 0)
+						&& Double.parseDouble(attributs.get("noteFinale")) > Double.parseDouble(attributs.getOrDefault(PointsPlus.NOTE, "0")))
 				.count();
 		List<GroupeErreurs> groupesErreurs = groupesEmpreintes.stream()
 				.map(groupe -> new GroupeErreurs(groupe.empreinte().sha256(), groupe.etudiants(),
@@ -633,7 +659,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		java.time.Duration minimum = null;
 		java.time.Duration maximum = null;
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
-			if (!analyse.gainParSecondePenalise()) continue;
+			if (!analyse.gainParSecondePenalise() || Double.parseDouble(analyse.getAttributs().get("noteFinale")) != 0) continue;
 			var duree = StatistiquesEvaluation.lireDureeEdition(
 					analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION));
 			if (duree == null) continue;
@@ -721,14 +747,16 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return bilan.append('\n').toString();
 	}
 
-	private static String bilanDesPenalitesEdition(List<creerNodeEvaluationEtudiant> analyses) {
+	private static String bilanDesPenalitesEdition(List<creerNodeEvaluationEtudiant> analyses, boolean avecPointsPlus) {
 		List<GainParSeconde> gainsPenalises = analyses.stream()
 				.filter(creerNodeEvaluationEtudiant::gainParSecondePenalise)
 				.map(analyse -> new GainParSeconde(analyse, StatistiquesEvaluation.calculerPointsParSeconde(
 						analyse.getAttributs().get("pointGagner"),
 						analyse.getAttributs().get(creerNodeEvaluationEtudiant.ATTRIBUT_DUREE_EDITION))))
 				.sorted(Comparator.comparingDouble(GainParSeconde::ratio)).toList();
-		StringBuilder bilan = new StringBuilder("Remises mises à zéro pour vitesse de gain au-dessus de la borne haute = ")
+		StringBuilder bilan = new StringBuilder(avecPointsPlus
+				? "Remises dont la note automatique est ramenée à zéro pour vitesse de gain au-dessus de la borne haute = "
+				: "Remises mises à zéro pour vitesse de gain au-dessus de la borne haute = ")
 				.append(gainsPenalises.size()).append('\n');
 		NumberFormat format = NumberFormat.getNumberInstance(Locale.FRANCE);
 		format.setMinimumFractionDigits(3);
@@ -761,10 +789,11 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return bas + (position - indice) * (haut - bas);
 	}
 
-	private static String bilanDesMessages(int nombreEtudiants, Map<TypeAvertissement, Integer> nombreMessages) {
+	private static String bilanDesMessages(int nombreEtudiants, Map<TypeAvertissement, Integer> nombreMessages, boolean avecPointsPlus) {
 		StringBuilder bilan = new StringBuilder("Nombre d’étudiants avec au moins un message sous la note = ")
 				.append(nombreEtudiants).append('\n');
 		for (TypeAvertissement avertissement : TypeAvertissement.values()) {
+			if (avertissement == TypeAvertissement.POINTSPLUS_INCOMPLET && !avecPointsPlus) continue;
 			bilan.append("Nombre de messages « ").append(avertissement.libelle()).append(" » = ")
 					.append(nombreMessages.getOrDefault(avertissement, 0)).append('\n');
 		}
@@ -1061,7 +1090,7 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return Normalizer.normalize(texte, Normalizer.Form.NFD).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]+", "");
 	}
 
-	private static String lireChampEtudiantCsv(node etudiant, String champ) {
+	static String lireChampEtudiantCsv(node etudiant, String champ) {
 		var attributs = etudiant.getAttributs();
 		String valeur = attributs.get(champ);
 		if (valeur == null) valeur = attributs.get("\"" + champ + "\"");

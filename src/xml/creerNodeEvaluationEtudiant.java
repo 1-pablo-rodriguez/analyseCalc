@@ -7,6 +7,7 @@ import java.util.function.Function;
 import calc.commandes;
 import calcul.calculNotesProgression;
 import calcul.formatDateWriter;
+import evaluer.PointsPlus;
 
 /**
  * Cette class contient tous les résultats d'un seul étudiant.<br>
@@ -89,10 +90,25 @@ public class creerNodeEvaluationEtudiant extends node{
 
 	public static double calculNoteFinale(Function<String, String> lireAttribut, double bareme, double pointsGagnes,
 			double total, double progressionInitiale) {
+		return calculNoteAutomatique(lireAttribut, bareme, pointsGagnes, total, progressionInitiale)
+				+ lirePointsPlus(lireAttribut, PointsPlus.NOTE);
+	}
+
+	public static double calculNoteAutomatique(Function<String, String> lireAttribut, double bareme, double pointsGagnes,
+			double total, double progressionInitiale) {
 		boolean noteNulle = noteForceeAZero(lireAttribut, bareme, pointsGagnes, total, progressionInitiale);
 		double progression = progressionAppliquee(lireAttribut.apply(ATTRIBUT_PROGRESSION_AJUSTEE), progressionInitiale);
 		double note = calculNoteFinale(bareme, pointsGagnes, total, progression, noteNulle);
 		return Boolean.parseBoolean(lireAttribut.apply(ATTRIBUT_NOTE_DIVISEE_ERREURS_IDENTIQUES)) ? note / 2 : note;
+	}
+
+	public static double baremeFinal(Function<String, String> lireAttribut, double baremeAutomatique) {
+		return baremeAutomatique + lirePointsPlus(lireAttribut, PointsPlus.BAREME);
+	}
+
+	private static double lirePointsPlus(Function<String, String> lireAttribut, String attribut) {
+		String valeur = lireAttribut.apply(attribut);
+		return valeur == null || valeur.isBlank() ? 0 : Double.parseDouble(valeur);
 	}
 
 	public static double progressionAppliquee(String progressionAjustee, double progressionInitiale) {
@@ -147,7 +163,7 @@ public class creerNodeEvaluationEtudiant extends node{
 	private void notationEtudiant(node root, int total, int point, double noteFinale) {
 		node csv = root.retourneFirstEnfant("csv");
 		if (csv == null) csv = new node("csv", root);
-		double note = commandes.analyse_baremeABC ? 0.0 : noteFinale;
+		double note = commandes.analyse_baremeABC && !root.getAttributs().containsKey(PointsPlus.BAREME) ? 0.0 : noteFinale;
 		double pourcentageReussite = commandes.analyse_baremeABC || total == 0 ? 0.0 : (double) point / total;
 		csv.removeAllContenu();
 		csv.addContenu(node.echappeTexteXML(root.getAttributs().get("nomEtudiant") + ";" + note + ";" + pourcentageReussite));

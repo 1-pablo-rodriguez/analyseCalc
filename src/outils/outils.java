@@ -14,6 +14,10 @@ import xml.node;
 public class outils {
 	public static final String BORDURE_ABSENTE = "0pt none #000000";
 	private static final Pattern ESPACES_CONTIENT = Pattern.compile("(?U)\\s+|&#(?:x([0-9a-f]+)|([0-9]+));");
+	private static final String APOSTROPHES = "'\u2018\u2019\u201B\u02BB\u02BC\uFF07";
+	private static final Pattern APOSTROPHES_CONTIENT = Pattern.compile(
+			"[" + APOSTROPHES + "]|&(?:amp;)*(?:apos|lsquo|rsquo|rsquor|OpenCurlyQuote|CloseCurlyQuote|(#(?:[0-9]+|x[0-9a-f]+)));",
+			Pattern.CASE_INSENSITIVE);
 	private static final Set<String> ATTRIBUTS_BORDURE = Set.of(
 			"Bordures", "BordureHaute", "BordureDroite", "BordureGauche", "BordureBasse");
 	private static final Pattern EPAISSEUR_BORDURE = Pattern.compile(
@@ -319,6 +323,15 @@ public class outils {
 		return normalisee.replace("$", "");
 	}
 
+	public static String supprimerApostrophes(String valeur) {
+		return APOSTROPHES_CONTIENT.matcher(valeur).replaceAll(fragment -> {
+			String referenceNumerique = fragment.group(1);
+			if (referenceNumerique == null) return "";
+			String caractere = node.decoderEntitesXML("&" + referenceNumerique.toLowerCase(Locale.ROOT) + ";");
+			return APOSTROPHES.contains(caractere) ? "" : Matcher.quoteReplacement(fragment.group());
+		});
+	}
+
 	   public node containsExactSansEspaceSansCase(String ValeurSujet, String ValeurEtudiant, resultatNotationParComparaison resultat) {
 		    // Vérification si les deux valeurs ne sont pas nulles
 		    if (ValeurSujet == null || ValeurEtudiant == null) {
@@ -328,10 +341,10 @@ public class outils {
 		        throw new IllegalArgumentException("Les deux valeurs ne doivent pas être nulles.");
 		    }
 
-		    String valeurEtudiantNorm = normaliser(ValeurEtudiant);
+		    String valeurEtudiantNorm = normaliser(supprimerApostrophes(ValeurEtudiant));
 
 		    for (String partie : ValeurSujet.split("≡")) {
-		        String pattern = normaliser(partie);
+		        String pattern = normaliser(supprimerApostrophes(partie));
 		        if (!pattern.isEmpty() && valeurEtudiantNorm.contains(pattern)) {
 		            resultat.setOptionnel(false);
 		            resultat.setCorrect(true);

@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
 import java.awt.SystemColor;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -18,8 +19,6 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.Collections;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -30,6 +29,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
@@ -39,6 +39,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.TableColumnModel;
 
 import baseEvaluation.chargeEvaluation;
+import baseEvaluation.IndexBaseEvaluation;
 import baseEvaluation.creerNouvelleEvaluation;
 import baseEvaluation.ecritureBaseEvaluation;
 import baseEvaluation.myTableBaseEvaluation;
@@ -69,8 +70,8 @@ public class baseDonneesEvaluations extends JFrame {    /**
 	private JLabel lblInformationBaseEvluation = new JLabel("");
 	private  JButton btnSupprimeEvaluation = new JButton("<html>Supprimer une<br>évaluation</html>");
 	private  JButton btnSaveEvaluation = new JButton("<html>Enregistrer ou renommer<br>l'évaluation chargée en mémoire.</html>");
-	private  JButton btnRenommeFichierAnalyse = new JButton("<html>Renommer le fichier d'analyse<br>de l'évaluation sélectionnée</html>");
-	private  JButton btnRenommerEvaluation = new JButton("<html>Renommer l'évaluation<br>sélectionnée</html>");
+	private  JButton btnRenommeFichierAnalyse = new JButton("<html>Dupliquer l’évaluation<br>sélectionnée</html>");
+	private  JButton btnRenommerEvaluation = new JButton("<html>Renommer ou modifier<br>l’évaluation sélectionnée</html>");
 	private  JButton btndefautBaseEvaluation = new JButton("<html>Base par défaut</html>");
 	public static boolean isDispose = true;
 	int indexSelect=0;
@@ -109,20 +110,11 @@ public baseDonneesEvaluations() {
 	table = new JTable(model);
 	table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
 	TableColumnModel columnModel = table.getColumnModel();
-     columnModel.getColumn(0).setPreferredWidth(300);
-     columnModel.getColumn(0).setMaxWidth(400);
-     columnModel.getColumn(1).setPreferredWidth(300);
-     columnModel.getColumn(1).setMaxWidth(400);
-     columnModel.getColumn(2).setPreferredWidth(300);
-     columnModel.getColumn(2).setMaxWidth(400);
-     columnModel.getColumn(3).setPreferredWidth(300);
-     columnModel.getColumn(3).setMaxWidth(400);
-     columnModel.getColumn(3).setPreferredWidth(300);
-     columnModel.getColumn(3).setMaxWidth(400);
-     columnModel.getColumn(4).setPreferredWidth(300);
-     columnModel.getColumn(4).setMaxWidth(400);
-     columnModel.getColumn(5).setPreferredWidth(300);
-     columnModel.getColumn(5).setMaxWidth(400);
+	for (int colonne = 0; colonne < columnModel.getColumnCount(); colonne++) {
+		var definition = columnModel.getColumn(colonne);
+		definition.setPreferredWidth(colonne == myTableBaseEvaluation.COLONNE_NIVEAU ? 120 : 300);
+		definition.setMaxWidth(400);
+	}
 	
 	table.setFont(new Font("Tahoma", Font.PLAIN, 14));
 
@@ -162,7 +154,7 @@ public baseDonneesEvaluations() {
 	
 	getContentPane().add(scrollPaneBoutons, BorderLayout.WEST);
 	panelGauche.setLayout(new MigLayout("", "[:300px:400px,fill]", "[53px][][][][20px:n][][][][][30.00][20px:n][][][]"));
-	btndefautBaseEvaluation.setToolTipText("Recharge la base de données par défaut.");
+	btndefautBaseEvaluation.setToolTipText("Ouvre " + IndexBaseEvaluation.NOM_FICHIER + ".");
 	
 	btndefautBaseEvaluation.setHorizontalAlignment(SwingConstants.LEFT);
 	btndefautBaseEvaluation.setForeground(new Color(0, 128, 192));
@@ -199,7 +191,7 @@ public baseDonneesEvaluations() {
 	
 	btnSaveEvaluation.setForeground(new Color(0, 64, 128));
 	btnSaveEvaluation.setFont(new Font("Tahoma", Font.BOLD, 14));
-	btnRenommerEvaluation.setToolTipText("Renommer l'évaluation sélectionnée.");
+	btnRenommerEvaluation.setToolTipText("Modifier le nom, le niveau, le titre et le nom du fichier d’analyse.");
 	btnRenommerEvaluation.setHorizontalAlignment(SwingConstants.LEFT);
 	btnRenommerEvaluation.setIcon(new ImageIcon(baseDonneesEvaluations.class.getResource("/resources/renommeEvaluaton.png")));
 	panelGauche.add(btnRenommerEvaluation, "cell 0 6,growx,aligny top");
@@ -222,7 +214,8 @@ public baseDonneesEvaluations() {
 	
 	panelGauche.add(btnExtraireFileAnalysis, "cell 0 8,growx,aligny top");
 	btnRenommeFichierAnalyse.setHorizontalAlignment(SwingConstants.LEFT);
-	btnRenommeFichierAnalyse.setIcon(new ImageIcon(baseDonneesEvaluations.class.getResource("/resources/fichierAnalyseRenomme.png")));
+	btnRenommeFichierAnalyse.setIcon(new ImageIcon(baseDonneesEvaluations.class.getResource("/resources/copy.png")));
+	btnRenommeFichierAnalyse.setToolTipText("Créer une copie de l’évaluation sélectionnée dans la base.");
 	
 	panelGauche.add(btnRenommeFichierAnalyse, "cell 0 9,growx,aligny top");
 	btnRenommeFichierAnalyse.setForeground(new Color(255, 140, 0));
@@ -289,11 +282,7 @@ public static baseDonneesEvaluations getInstance() {
     	selectRow(commandes.IndexEvaluationCharger);
     }
     isDispose=false;
-    if(commandes.PathBaseEvaluationDefaut) {
-    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations);
-    }else {
-    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations+"/"+commandes.NameBaseEvaluations);
-    }
+    lblCheminVersBase.setText(IndexBaseEvaluation.fichierActif().toString());
     return instance;
 }
 
@@ -385,7 +374,7 @@ static String nomFichierAnalyse(node evaluation, node analyse) {
 	if (nom == null || nom.isBlank()) nom = analyse.getAttributs().get("filenameAnalyse");
 	if (nom == null || nom.isBlank()) nom = evaluation.getAttributs().get("analysis_filename");
 	if (nom == null || nom.isBlank()) nom = "fichier analyse.xml";
-	return new File(nom.replace('\\', '/')).getName();
+	return new File(node.decoderEntitesXML(nom).replace('\\', '/')).getName();
 }
 
 static Path avecExtensionXml(Path fichier) {
@@ -397,6 +386,114 @@ static Path avecExtensionXml(Path fichier) {
 static void ecrireFichierAnalyse(node analyse, Path destination, boolean remplacer) throws IOException {
 	Files.writeString(destination, analyse.ecritureXML(), StandardOpenOption.WRITE,
 			remplacer ? StandardOpenOption.TRUNCATE_EXISTING : StandardOpenOption.CREATE_NEW);
+}
+
+private void modifierEvaluationSelectionnee() {
+	int ligne = table.getSelectedRow();
+	if (ligne < 0) return;
+	try {
+		node evaluation = chargeEvaluation.retourneEvaluationAffichee(
+				model.getEvaluationAffichee(table.convertRowIndexToModel(ligne)));
+		node classeur = evaluation == null ? null : evaluation.retourneFirstEnfant("classeur");
+		if (classeur == null) throw new IOException("Le classeur de l’évaluation est introuvable.");
+
+		JTextField nom = champAttribut(evaluation, "name");
+		JTextField niveau = champAttribut(evaluation, "niveau");
+		JTextField titre = champAttribut(classeur, "titre");
+		JTextField fichierAnalyse = new JTextField(nomFichierAnalyse(evaluation, classeur), 28);
+		JPanel formulaire = new JPanel(new GridLayout(0, 2, 8, 8));
+		formulaire.add(new JLabel("Nom de l’évaluation"));
+		formulaire.add(nom);
+		formulaire.add(new JLabel("Niveau"));
+		formulaire.add(niveau);
+		formulaire.add(new JLabel("Titre de l’exercice"));
+		formulaire.add(titre);
+		formulaire.add(new JLabel("Nom du fichier d’analyse (.xml)"));
+		formulaire.add(fichierAnalyse);
+
+		String titreDialogue = "Modifier l’évaluation";
+		while (JOptionPane.showConfirmDialog(this, formulaire, titreDialogue,
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+			try {
+				if (creerNouvelleEvaluation.modifierInformations(evaluation, nom.getText(), niveau.getText(),
+						titre.getText(), fichierAnalyse.getText()) && new recupeNodeBaseEvaluations().isChargee()) {
+					model.addOrUpdate();
+					selectRow(ligne);
+					if (commandes.evaluationChargeEnMemoire != null) {
+						textPane.setText("Evaluation chargée en mémoire : " + commandes.NameEvaluationCharger);
+					}
+				}
+				return;
+			} catch (IllegalArgumentException e) {
+				JOptionPane.showMessageDialog(this, e.getMessage(), titreDialogue, JOptionPane.WARNING_MESSAGE);
+			}
+		}
+	} catch (IOException e) {
+		JOptionPane.showMessageDialog(this, "Impossible de modifier l’évaluation.\n" + e.getMessage(),
+				"Modifier l’évaluation", JOptionPane.ERROR_MESSAGE);
+	}
+}
+
+private static JTextField champAttribut(node source, String attribut) {
+	String valeur = source.getAttributs().get(attribut);
+	return new JTextField(valeur == null ? "" : node.decoderEntitesXML(valeur), 28);
+}
+
+private void dupliquerEvaluationSelectionnee() {
+	int ligne = table.getSelectedRow();
+	if (ligne < 0) return;
+	int ligneModele = table.convertRowIndexToModel(ligne);
+	node evaluation = model.getEvaluationAffichee(ligneModele);
+	String titreDialogue = "Dupliquer l’évaluation";
+	try {
+		Path base = IndexBaseEvaluation.fichierActif();
+		if (!IndexBaseEvaluation.estIndex(base)) {
+			throw new IOException("Sélectionnez une base indexée pour enregistrer la copie dans son propre fichier XML.");
+		}
+		String nom = model.getNameEvaluation(ligneModele) + " (copie)";
+		do {
+			nom = (String) JOptionPane.showInputDialog(this, "Nom de la copie", titreDialogue,
+					JOptionPane.PLAIN_MESSAGE, null, null, nom);
+			if (nom == null) return;
+			if (nom.isBlank()) {
+				JOptionPane.showMessageDialog(this, "Saisissez un nom pour la copie.", titreDialogue, JOptionPane.WARNING_MESSAGE);
+			}
+		} while (nom.isBlank());
+
+		int positionCopie = IndexBaseEvaluation.dupliquer(base, evaluation, nom);
+		if (commandes.IndexEvaluationCharger >= positionCopie) commandes.IndexEvaluationCharger++;
+		if (!new recupeNodeBaseEvaluations().isChargee()) return;
+		model.addOrUpdate();
+		int ligneCopie = table.convertRowIndexToView(positionCopie);
+		selectRow(ligneCopie);
+		if (ligneCopie >= 0) table.scrollRectToVisible(table.getCellRect(ligneCopie, 0, true));
+	} catch (IOException | InvalidPathException e) {
+		JOptionPane.showMessageDialog(this, "Impossible de dupliquer l’évaluation.\n" + e.getMessage(),
+				titreDialogue, JOptionPane.ERROR_MESSAGE);
+	}
+}
+
+private void ajouterEvaluationDepuisFichier() {
+	ChargeFichierXML chargement = new ChargeFichierXML(false);
+	String nomPropose = chargement.nomPropose();
+	if (nomPropose == null) return;
+
+	String nom;
+	do {
+		nom = JOptionPane.showInputDialog(this, "Donnez un nom à la nouvelle évaluation.", nomPropose);
+		if (nom == null) return;
+		if (nom.isBlank()) {
+			JOptionPane.showMessageDialog(this, "Saisissez un nom pour ajouter l’évaluation.",
+					"Nouvelle évaluation", JOptionPane.WARNING_MESSAGE);
+		}
+	} while (nom.isBlank());
+
+	if (!chargement.chargerEnMemoire()) return;
+	var ajout = new creerNouvelleEvaluation(new node(), nom.strip(), false, false);
+	if (!ajout.isEnregistree() || !new recupeNodeBaseEvaluations().isChargee()) return;
+	model.addOrUpdate();
+	selectRow(table.convertRowIndexToView(commandes.IndexEvaluationCharger));
+	textPane.setText("Evaluation chargée en mémoire : " + commandes.NameEvaluationCharger);
 }
 
 /**
@@ -434,10 +531,14 @@ private void ListenerAction() {
 			if(Files.isReadable(Paths.get(""))) {
 				if(commandes.evaluationsBase!=null) {
 					try {
-						String nameFile = Zip.AddBaseToZip(commandes.evaluationsBase.ecritureXML());
+						Path base = IndexBaseEvaluation.fichierActif();
+						StringBuilder contenu = IndexBaseEvaluation.estIndex(base)
+								? IndexBaseEvaluation.reconstituerBase(base) : new StringBuilder(Files.readString(base));
+						String nameFile = Zip.AddBaseToZip(contenu);
 						JOptionPane.showMessageDialog(null, "La base des évaluations a été sauvegardée dans \"Archive des bases.zip\"\nSous le nom " + nameFile );
-					} catch (ZipException e1) {
-						e1.printStackTrace();
+					} catch (IOException | ZipException e1) {
+						JOptionPane.showMessageDialog(null, "Impossible d’archiver la base.\n" + e1.getMessage(),
+								"Base des évaluations", JOptionPane.ERROR_MESSAGE);
 					}
 				}
 			}else {
@@ -462,26 +563,7 @@ private void ListenerAction() {
 	/**
 	 * Charger un fichier d'analyse
 	 */
-	btnChargerFichierAnalyse.addActionListener(new ActionListener() {
-		public void actionPerformed(ActionEvent e) {
-			ChargeFichierXML chargement = new ChargeFichierXML();
-			if (!chargement.isChargementReussi()) return;
-
-			String name = JOptionPane.showInputDialog(null, "Donner un nom à cette évaluation ?", "Nouvelle évaluation");
-		 	 
-			if(name!=null) {
-				if(!name.isBlank()) {	
-					new creerNouvelleEvaluation(new node(), name, false, false);
-					new recupeNodeBaseEvaluations();
-					model.addOrUpdate();
-					table.setModel(model);
-				}
-			}else {
-				JOptionPane.showConfirmDialog(null, "L'évaluation n'a pas été enregistrée.\nVous devez fournir un nom à l'évaluation.");
-			}
-
-		}
-	});
+	btnChargerFichierAnalyse.addActionListener(e -> ajouterEvaluationDepuisFichier());
 	
 	
 	/**
@@ -520,11 +602,7 @@ private void ListenerAction() {
 				if(commandes.evaluationsBase!=null) {
 					baseDonneesEvaluations.getInstance();
 				}
-				if(commandes.PathBaseEvaluationDefaut) {
-			    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations);
-			    }else {
-			    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations+"/"+commandes.NameBaseEvaluations);
-			    }
+				lblCheminVersBase.setText(IndexBaseEvaluation.fichierActif().toString());
 				model.addOrUpdate();
 			}
 		}
@@ -533,27 +611,10 @@ private void ListenerAction() {
 	/**
 	 * Charge la base par défaut
 	 */
-	btndefautBaseEvaluation.addActionListener(new ActionListener() {
-		public void actionPerformed(ActionEvent e) {
-			if(Files.isReadable(Paths.get(""))) {
-				commandes.PathBaseEvaluations = Paths.get("").toAbsolutePath().toString();
-				commandes.NameBaseEvaluations = "base_evaluations_analyseCalc.xml";
-				commandes.PathBaseEvaluationDefaut = true;
-				new recupeNodeBaseEvaluations();
-				 if(commandes.PathBaseEvaluationDefaut) {
-			    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations);
-			    }else {
-			    	 lblCheminVersBase.setText(commandes.PathBaseEvaluations+"/"+commandes.NameBaseEvaluations);
-			    }
-				model.addOrUpdate();
-			}else {
-				JFrame frame = new JFrame();
-				JLabel texte = new JLabel("<html><h1>Problème avec la lecture de la base de données</h1>"
-							+ "<p>"+ Paths.get("") +"</p>"
-									+ "<p>Vous devez avoir des droits pour lire dans ce dossier.</p></html>");
-				JOptionPane.showMessageDialog(frame, texte);
-			}
-		}
+	btndefautBaseEvaluation.addActionListener(e -> {
+		if (!recupeNodeBaseEvaluations.chargerIndexParDefaut().isChargee()) return;
+		lblCheminVersBase.setText(IndexBaseEvaluation.fichierActif().toString());
+		model.addOrUpdate();
 	});
 	
 	/**
@@ -567,8 +628,8 @@ private void ListenerAction() {
 					 System.out.println("un click ou deux click");
 					if(lsm!=null) {
 						 if (!lsm.isSelectionEmpty()) {
-							 indexSelect = lsm.getMinSelectionIndex();
-							 chargeEvaluation.chargeEnMémoireEvaluationSelected(indexSelect);
+							 indexSelect = table.convertRowIndexToModel(lsm.getMinSelectionIndex());
+							 if (!chargeEvaluation.chargeEnMémoireEvaluationSelected(indexSelect)) return;
 							 commandes.IndexEvaluationCharger = indexSelect;
 							 if(!create.isDispose) {
 								 create.getInstance();
@@ -638,11 +699,15 @@ private void ListenerAction() {
 			public void actionPerformed(ActionEvent e) {
 				if(lsm!=null) {
 					 if (!lsm.isSelectionEmpty()) {
-						 if(JOptionPane.showConfirmDialog(null,"Voulez-vous supprimer l'évaluation sélectionnée ?", 
+						 String message = IndexBaseEvaluation.estIndex(IndexBaseEvaluation.fichierActif())
+								 ? "Voulez-vous retirer l’évaluation de l’index ?\nSon fichier XML sera conservé et renommé."
+								 : "Voulez-vous supprimer l'évaluation sélectionnée ?";
+						 if(JOptionPane.showConfirmDialog(null, message,
 								 "Suppression", JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE)==JOptionPane.YES_OPTION) {
-								indexSelect = lsm.getMinSelectionIndex();
+								indexSelect = table.convertRowIndexToModel(lsm.getMinSelectionIndex());
 								
 								node evaluation = chargeEvaluation.retourneEvaluationSelected(indexSelect);
+								if (evaluation == null) return;
 								new removeEvaluation(evaluation);
 								
 								new recupeNodeBaseEvaluations();
@@ -654,77 +719,12 @@ private void ListenerAction() {
 				}
 			});
 	 
-	/**
-	 * Renomme le fichier d'analyse
-	 */
-	btnRenommeFichierAnalyse.addActionListener(new ActionListener() {
-		public void actionPerformed(ActionEvent e) {
-			if(lsm!=null)if (!lsm.isSelectionEmpty()) {
-//				indexSelect = lsm.getMinSelectionIndex();
-				
-				node evaluation = chargeEvaluation.retourneEvaluationSelected(indexSelect);
-				
-				String nomFichierAnalyse = "";
-				if(evaluation.retourneFirstEnfant("fichier").getAttributs().get("analysis_filename")!=null) {
-					nomFichierAnalyse = evaluation.retourneFirstEnfant("fichier").getAttributs().get("analysis_filename");
-				}
-				JPanel panel = new JPanel();
-				JLabel Text = new JLabel();
-				Text.setText("<html><p>Renommer le fichier d'analyse avec le nom : </p></html>");
-				panel.add(Text);
-
-
-				nomFichierAnalyse = JOptionPane.showInputDialog(null,panel, nomFichierAnalyse);
-				
-				if(nomFichierAnalyse!=null) {
-					if(nomFichierAnalyse!=null) {
-						if(!nomFichierAnalyse.isBlank()) {		
-							 Pattern pt = Pattern.compile("\\.xml$");
-						     Matcher match= pt.matcher(nomFichierAnalyse);
-						     if(!match.find()) {
-						    	 nomFichierAnalyse = nomFichierAnalyse + ".xml";
-						     }
-						     evaluation.retourneFirstEnfant("fichier").getAttributs().put("analysis_filename", nomFichierAnalyse);
-						     evaluation.retourneFirstEnfant("fichier").getAttributs().put("filenameAnalyse", nomFichierAnalyse);
-						     evaluation.getAttributs().put("analysis_filename", nomFichierAnalyse);
-							
-						     
-						     new creerNouvelleEvaluation(evaluation);
-						     
-						     new recupeNodeBaseEvaluations();
-						     
-							model.addOrUpdate();
-							table.setModel(model);		
-						}
-					}
-				}
-
-			}	
-		}
-	});
+	btnRenommeFichierAnalyse.addActionListener(e -> dupliquerEvaluationSelectionnee());
 	 
 	/**
 	 * Renommer une évaluation sélectionnée.
 	 */
-	btnRenommerEvaluation.addActionListener(new ActionListener() {
-		public void actionPerformed(ActionEvent e) {
-			if(lsm!=null)if (!lsm.isSelectionEmpty()) {
-				indexSelect = lsm.getMinSelectionIndex();
-				node evaluation = chargeEvaluation.retourneEvaluationSelected(indexSelect);
-				String nomEvaluation = "";
-				if(evaluation.getAttributs().get("name")!=null) {
-					nomEvaluation = evaluation.getAttributs().get("name");
-				}			
-				nomEvaluation = JOptionPane.showInputDialog(null,"Renommer cette évaluation ?",nomEvaluation);
-				if(!nomEvaluation.isBlank()) {		
-					evaluation.getAttributs().put("name",nomEvaluation);
-					new creerNouvelleEvaluation(evaluation);
-					new recupeNodeBaseEvaluations();
-					model.addOrUpdate();
-				}
-			}
-		}
-	});
+	btnRenommerEvaluation.addActionListener(e -> modifierEvaluationSelectionnee());
 	
 }
 

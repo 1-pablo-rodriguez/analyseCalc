@@ -54,6 +54,7 @@ public class LecturesDossiers {
 				File[] fichiers = rep.listFiles();
 				
 				for(int i=0; i<fichiers.length; i++ ) {
+					if (fichiers[i].isDirectory() && "POINTSPLUS".equalsIgnoreCase(fichiers[i].getName())) continue;
 					contenu = CLASSEUR_VIDE;
 					ContentObjectGraphicTableur = "";
 					fichierAnalyseods = null;

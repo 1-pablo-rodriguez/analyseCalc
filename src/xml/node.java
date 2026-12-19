@@ -927,10 +927,18 @@ protected boolean nodeClose = false;
 	 * Ajoute les attributs total, point et pourcentage à ce node.
 	 */
 	public void calculPoints() {
+		calculPoints(List.of());
+	}
+
+	public void calculPoints(List<node> sectionsAssociees) {
 		int total= 0;
 		int point = 0 ;
 		double pourcentage = (double) 0;
-		for (node enfant : this.retourneAllEnfants("resultat")) {
+		List<node> resultats = this.retourneAllEnfants("resultat");
+		for (node section : sectionsAssociees) {
+			resultats.addAll(section.retourneAllEnfants("resultat"));
+		}
+		for (node enfant : resultats) {
 			total = total + Integer.valueOf(enfant.getAttributs().get("total"));
 			point = point + Integer.valueOf(enfant.getAttributs().get("point"));
 		}
