@@ -148,9 +148,13 @@ La note manuelle s'ajoute à la note automatique et son barème s'ajoute au bar�
 
 ## Bilan statistique de l'évaluation
 
-Après la correction des classeurs, AnalyseCalc fournit à l'enseignant une synthèse des notes (moyenne, médiane, minimum, maximum et nombre de notes de part et d'autre de la moitié du barème), ainsi que les réussites par repère.
+Après la correction des classeurs, AnalyseCalc fournit à l'enseignant et aux étudiants, dans leurs feedbacks, une synthèse des notes (moyenne, médiane, minimum, maximum et nombre de notes de part et d'autre de la moitié du barème), ainsi que les réussites par repère.
 
 Des graphiques permettent également de visualiser la distribution des notes et les points gagnés par seconde à partir des durées d'édition enregistrées dans les classeurs.
+
+![Panneau statistique de l'évaluation avec histogramme de la répartition des notes](docs/statistiques-exemple.png)
+
+*Exemple du panneau d'information dans un feedback étudiant (données fictives).*
 
 ### Analyse des ressemblances entre remises
 
