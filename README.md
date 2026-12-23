@@ -35,7 +35,9 @@ Le [guide complet d'AnalyseCalc](docs/README.md) présente la prise en main, la 
 
 Dans un enseignement sur tableur, deux classeurs qui présentent les mêmes résultats à l'écran peuvent reposer sur des méthodes très différentes. Une valeur saisie manuellement, par exemple, peut être identique au résultat d'une formule attendue. AnalyseCalc permet de différencier ces critères et d'attribuer des points aux compétences effectivement évaluées.
 
-Le logiciel a été conçu pour accompagner les travaux dirigés et les évaluations, notamment en histoire, en géographie, en administration économique et sociale (AES) et en langues étrangères appliquées (LEA) à l'Université d'Artois.
+Le logiciel a été conçu pour accompagner les travaux dirigés et les évaluations, notamment en histoire, en géographie, en administration économique et sociale (AES) et en langues étrangères appliquées (LEA) à **l'Université d'Artois**.
+
+![Logo de l'université d'Artois](docs/Université_Artois.svg)
 
 - **Pour l'enseignant**, définir un barème précis, harmoniser la correction et repérer les difficultés récurrentes dans une promotion.
 - **Pour l'étudiant**, comprendre la note obtenue, identifier les erreurs et mesurer sa maîtrise des différentes compétences.
