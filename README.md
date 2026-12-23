@@ -11,6 +11,8 @@
   [![Licence GPL v3](https://img.shields.io/badge/Licence-GPL%20v3-blue)](LICENSE)
 </div>
 
+[![Télécharger pour Windows](https://img.shields.io/badge/Télécharger%20pour%20Windows-64%20bits-0078D4?style=for-the-badge)](https://github.com/1-pablo-rodriguez/analyseCalc/releases/latest)
+
 AnalyseCalc est un logiciel libre d'évaluation des classeurs au format OpenDocument Spreadsheet (`.ods`), développé par Pablo Rodriguez pour l'enseignement de l'informatique à l'université.
 
 Il permet à l'enseignant de construire ses propres critères de correction à partir d'un classeur de référence, de corriger les travaux remis par une promotion et de restituer à chaque étudiant un feedback détaillé. L'évaluation peut porter sur le résultat obtenu, la méthode de calcul, la mise en forme et l'organisation du classeur.
@@ -175,6 +177,18 @@ Il peut aussi calculer une empreinte SHA-256 des erreurs relevées sur les crit�
 
 AnalyseCalc traite les classeurs au format `.ods`, notamment ceux produits avec LibreOffice Calc. Pour utiliser un classeur `.xlsx`, une conversion préalable au format `.ods` est nécessaire. Après conversion, il convient de vérifier que les formules et propriétés utiles à l'évaluation ont été conservées.
 
+### Installer AnalyseCalc sous Windows
+
+**[Télécharger l'installateur Windows 64 bits — version 3.0.0](https://github.com/1-pablo-rodriguez/analyseCalc/releases/download/v3.0.0/Installation_analyseCalc_3.0.0_x64.exe)**
+
+1. Télécharger le fichier `Installation_analyseCalc_3.0.0_x64.exe`.
+2. Ouvrir le fichier et suivre l'assistant d'installation en français.
+3. Lancer AnalyseCalc depuis le menu Démarrer.
+
+L'installateur intègre Java 21 (Eclipse Temurin), les bibliothèques nécessaires et une base d'évaluations vierge pour une nouvelle installation. Il est donc possible d'utiliser AnalyseCalc sans installation préalable de Java.
+
+Les autres versions sont disponibles dans les [Releases GitHub](https://github.com/1-pablo-rodriguez/analyseCalc/releases).
+
 ### Récupérer les sources
 
 ```bash
@@ -184,6 +198,8 @@ git clone https://github.com/1-pablo-rodriguez/analyseCalc.git
 Le projet est développé en Java avec une interface Swing et peut être ouvert dans un environnement de développement tel qu'Eclipse.
 
 Pour reconstituer le projet de compilation à partir des sources, configurer Java 19 et le dossier source `src`, puis ajouter les bibliothèques Zip4j 1.2.7 et MigLayout Swing au classpath. La classe de lancement est `fenetres.mainApp`.
+
+Les scripts de création de l'installateur Windows sont disponibles dans le [dossier installation](installation/).
 
 ## Technologies utilisées
 

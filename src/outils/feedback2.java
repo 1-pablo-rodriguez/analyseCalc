@@ -870,6 +870,13 @@ public class feedback2 {
                 .commentaire { white-space: pre-wrap; overflow-wrap: anywhere; }
                 .commentaire-image { display: block; max-width: 100%; height: auto; margin: .6rem 0 1rem; }
                 .commentaire-image-seule { margin-block-end: 2rem; }
+                .pied-feedback {
+                  margin-block-start: 18px; padding: 14px 16px; text-align: center;
+                  background: #e3edf9; color: #234d80; border: 1px solid #b6cce6;
+                  border-radius: 9px; font-size: .9rem; overflow-wrap: anywhere;
+                }
+                .pied-feedback p { margin: .35rem 0; }
+                .pied-feedback a { color: inherit; font-weight: 700; }
               </style>
             </head>
             <body>
@@ -1040,6 +1047,11 @@ public class feedback2 {
         }
         sb.append("""
               </div>
+              <footer class="pied-feedback">
+                <p>Feedback généré par <strong>AnalyseCalc</strong> — Auteur du logiciel : Pablo Rodriguez</p>
+                <p><a href="https://github.com/1-pablo-rodriguez/analyseCalc" target="_blank" rel="noopener noreferrer">Découvrir AnalyseCalc sur GitHub</a></p>
+                <p>Présentation du projet, code source et informations sur son fonctionnement.</p>
+              </footer>
             </body>
             </html>
             """);
