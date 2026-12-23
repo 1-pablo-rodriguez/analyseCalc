@@ -121,8 +121,9 @@ public class Classeur2 {
 
 		node n = nod.retourneFirstEnfant("meta:user-defined");
 		if(n!=null) {
-			if(n.getAttributs().get("meta:name").equalsIgnoreCase("sujet")) {
-				metaSujet = n.getAttributs().get("meta:name");
+			String metaName = n.getAttributs().get("meta:name");
+			if("sujet".equalsIgnoreCase(metaName)) {
+				metaSujet = metaName;
 				if(typeClasseurACreer.equals(typeFichier.fichier_analyse)) {
 					calc.commandes.analyse_metaSujet=metaSujet;
 				}
@@ -152,7 +153,8 @@ public class Classeur2 {
 		ArrayList<node> nommage = nod.retourneAllEnfants("table:named-expressions");
 		if(nommage.size()>0) {
 			for(int i=0;i<nommage.size();i++) {
-				if(nommage.get(i).getParent().getNameNode().equals("office:spreadsheet")) {
+				node parent = nommage.get(i).getParent();
+				if(parent != null && "office:spreadsheet".equals(parent.getNameNode())) {
 					for(int j = 0 ; j < nommage.get(i).getEnfants().size(); j++) {
 						nommageCellules.put(nommage.get(i).getEnfants().get(j).getAttributs().get("table:name"), nommage.get(i).getEnfants().get(j).getAttributs().get("table:cell-range-address"));
 					}
@@ -1610,21 +1612,23 @@ public class Classeur2 {
 			// les axes
 			ArrayList<node> C =  nodeGraphic.retourneAllEnfants("chart:axis");
 			for(int i = 0 ; i < C.size();i++) {
+				node axe = C.get(i);
+				String nomAxe = axe.getAttributs().get("chart:name");
 				// axe X principal
-				if(C.get(i).getAttributs().get("chart:name").equals("primary-x")) {
-					addAxeProperties(axeXprincipal,C.get(i),nodeGraphic);
+				if("primary-x".equals(nomAxe)) {
+					addAxeProperties(axeXprincipal,axe,nodeGraphic);
 				}
 				// axe X secondaire
-				if(C.get(i).getAttributs().get("chart:name").equals("secondary-x")) {
-					addAxeProperties(axeXsecondaire,C.get(i),nodeGraphic);
+				if("secondary-x".equals(nomAxe)) {
+					addAxeProperties(axeXsecondaire,axe,nodeGraphic);
 				}
 				// axe Y principal
-				if(C.get(i).getAttributs().get("chart:name").equals("primary-y")) {
-					addAxeProperties(axeYprincipal,C.get(i),nodeGraphic);
+				if("primary-y".equals(nomAxe)) {
+					addAxeProperties(axeYprincipal,axe,nodeGraphic);
 				}
 				// axe Y secondaire
-				if(C.get(i).getAttributs().get("chart:name").equals("secondary-y")) {
-					addAxeProperties(axeYsecondaire,C.get(i),nodeGraphic);
+				if("secondary-y".equals(nomAxe)) {
+					addAxeProperties(axeYsecondaire,axe,nodeGraphic);
 				}
 				
 			}
