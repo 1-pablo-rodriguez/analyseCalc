@@ -438,9 +438,13 @@ protected boolean nodeClose = false;
 	
 	 /**
 	  * Retourne tous les frères du node, ce node compris.</br>
+	  * Si le node n'a pas de parent, la liste contient uniquement ce node.
 	  * @return
 	  */
 	 public ArrayList<node> retourneAllBroters(){
+		 if (this.parent == null) {
+			 return new ArrayList<>(List.of(this));
+		 }
 		 return this.parent.getEnfants();
 	 }
 	 

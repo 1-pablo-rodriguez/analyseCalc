@@ -399,16 +399,27 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 
 		String controleDates = verifierDates && debutControle == null
 				? "Contrôle des dates non effectué : la date de début est absente ou invalide.\n" : "";
-		String finEvaluation = "** FIN**\n\n" + bilanDesNotes(notes) + "\n"
-				+ bilanPointsPlus
-				+ bilanDesPointsParSeconde(distribution, analyses.size())
-				+ bilanDesDureesSousLeMinimum(analyses, dureeEditionMinimale)
-				+ bilanDesPenalitesEdition(analyses, pointsPlus != null)
-				+ bilanDesReperes(analyses)
-				+ bilanDesEmpreintes(groupesEmpreintes)
-				+ bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages, pointsPlus != null) + "\n" + controleDates + bilanArchive;
+		var sections = new BilanEvaluationHtml.Section[] {
+				new BilanEvaluationHtml.Section("Bilan des notes", bilanDesNotes(notes), BilanEvaluationHtml.BLEU,
+						notes == null ? List.of() : notes.distribution()),
+				new BilanEvaluationHtml.Section("Bilan POINTSPLUS", bilanPointsPlus.toString(), BilanEvaluationHtml.VERT),
+				new BilanEvaluationHtml.Section("Bilan des points gagnés par seconde d’édition",
+						bilanDesPointsParSeconde(distribution, analyses.size()), BilanEvaluationHtml.BLEU),
+				new BilanEvaluationHtml.Section("Durées d’édition sous le minimum",
+						bilanDesDureesSousLeMinimum(analyses, dureeEditionMinimale), BilanEvaluationHtml.ORANGE),
+				new BilanEvaluationHtml.Section("Pénalités liées à la vitesse de gain",
+						bilanDesPenalitesEdition(analyses, pointsPlus != null), BilanEvaluationHtml.ORANGE),
+				new BilanEvaluationHtml.Section("Bilan par repère", bilanDesReperes(analyses), BilanEvaluationHtml.VIOLET),
+				new BilanEvaluationHtml.Section("Empreintes d’erreurs identiques", bilanDesEmpreintes(groupesEmpreintes),
+						BilanEvaluationHtml.VIOLET),
+				new BilanEvaluationHtml.Section("Messages et avertissements",
+						bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages, pointsPlus != null), BilanEvaluationHtml.ORANGE),
+				new BilanEvaluationHtml.Section("Contrôles et archivage", controleDates + bilanArchive, BilanEvaluationHtml.GRIS)
+		};
 		SwingUtilities.invokeLater(() -> {
-			txt.setText(finEvaluation + txt.getText());
+			String bilanHtml = BilanEvaluationHtml.creer(txt.getText(), sections);
+			txt.setContentType("text/html");
+			txt.setText(bilanHtml);
 			txt.setCaretPosition(0);
 		});
 	}// Run

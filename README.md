@@ -220,6 +220,10 @@ Après la correction des classeurs, AnalyseCalc fournit à l'enseignant et aux �
 
 Des graphiques permettent également de visualiser la distribution des notes et les points gagnés par seconde à partir des durées d'édition enregistrées dans les classeurs.
 
+![Fenêtre de résultats d'AnalyseCalc avec le bilan des notes et leur histogramme](docs/fenetre_resultat_analysecalc.png)
+
+*Bilan statistique dans AnalyseCalc après l'évaluation de 73 classeurs.*
+
 ![Panneau statistique de l'évaluation avec histogramme de la répartition des notes](docs/statistiques-exemple.png)
 
 *Exemple du panneau d'information dans un feedback étudiant (données fictives).*
