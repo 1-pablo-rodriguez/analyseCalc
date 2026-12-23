@@ -13,9 +13,23 @@
 
 [![Télécharger pour Windows](https://img.shields.io/badge/Télécharger%20pour%20Windows-64%20bits-0078D4?style=for-the-badge)](https://github.com/1-pablo-rodriguez/analyseCalc/releases/latest)
 
+[![Documentation](https://img.shields.io/badge/Documentation-Guide%20utilisateur-355F91?style=for-the-badge)](docs/README.md)
+
 AnalyseCalc est un logiciel libre d'évaluation des classeurs au format OpenDocument Spreadsheet (`.ods`), développé par Pablo Rodriguez pour l'enseignement de l'informatique à l'université.
 
 Il permet à l'enseignant de construire ses propres critères de correction à partir d'un classeur de référence, de corriger les travaux remis par une promotion et de restituer à chaque étudiant un feedback détaillé. L'évaluation peut porter sur le résultat obtenu, la méthode de calcul, la mise en forme et l'organisation du classeur.
+
+## Documentation
+
+Le [guide complet d'AnalyseCalc](docs/README.md) présente la prise en main, la création d'une évaluation, les codes et groupes de points, la notation manuelle POINTSPLUS, la correction collective, les statistiques et le dépannage.
+
+- [Installer et prendre en main AnalyseCalc](docs/prise-en-main.md)
+- [Créer une évaluation](docs/creer-evaluation.md)
+- [Utiliser les codes d'évaluation et les groupes de points](docs/codes-evaluation.md)
+- [Corriger les classeurs remis et utiliser POINTSPLUS](docs/corriger-classeurs.md)
+- [Comprendre la note et le feedback](docs/feedback-et-notation.md)
+- [Comprendre les contrôles et les statistiques](docs/controles-et-statistiques.md)
+- [Référence technique et dépannage](docs/reference-technique.md)
 
 ## Contexte pédagogique
 

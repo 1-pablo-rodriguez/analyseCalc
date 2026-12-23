@@ -1,0 +1,48 @@
+<div align="center">
+  <img src="../src/resources/accueilanalysecalc.png" alt="AnalyseCalc" width="360">
+</div>
+
+# Documentation d'AnalyseCalc
+
+Guide utilisateur pour la version 3.0.0, destiné aux enseignants qui préparent et corrigent des travaux sur tableur ainsi qu'aux étudiants qui consultent leurs résultats.
+
+[Télécharger AnalyseCalc pour Windows 64 bits](https://github.com/1-pablo-rodriguez/analyseCalc/releases/latest) · [Accueil du projet](../README.md)
+
+## Sommaire
+
+| Chapitre | Contenu |
+|---|---|
+| [1. Prise en main](prise-en-main.md) | Installation, organisation des fichiers, première évaluation et base de données |
+| [2. Créer une évaluation](creer-evaluation.md) | Importer la correction, utiliser l'arborescence, définir les critères et personnaliser le feedback |
+| [3. Codes d'évaluation et groupes de points](codes-evaluation.md) | Syntaxe XML, tolérances, repères statistiques, groupes tout ou rien |
+| [4. Corriger les classeurs](corriger-classeurs.md) | Préparation des remises, listes d'étudiants, notation manuelle POINTSPLUS et export des résultats |
+| [5. Comprendre la note et le feedback](feedback-et-notation.md) | Calcul du barème, coefficient de progression, points par feuille et panneaux d'information |
+| [6. Contrôles et statistiques](controles-et-statistiques.md) | Historique, métadonnées, vitesse de gain et empreintes d'erreurs |
+| [7. Référence technique et dépannage](reference-technique.md) | Structure du XML, paramètres, organisation du code et résolution des problèmes courants |
+
+## Parcours d'une évaluation
+
+```mermaid
+flowchart TD
+    A["Classeur de correction ODS"] --> B["Fichier d'analyse XML"]
+    B --> C["Sélection des critères et attribution des points"]
+    C --> D["Évaluation des remises ODS"]
+    E["Liste des étudiants"] --> D
+    F["Évaluation manuelle POINTSPLUS (facultative)"] --> G["Calcul de la note finale"]
+    D --> G
+    G --> H["Feedbacks HTML"]
+    G --> I["Fichier CSV des notes"]
+    G --> J["Bilan statistique"]
+```
+
+Le fichier d'analyse définit ce qui est évalué et le nombre de points attribué à chaque critère. Il peut être réutilisé d'une année à l'autre ou adapté à un autre exercice. Le classeur de correction sert à construire ce fichier, puis les classeurs rendus par les étudiants sont comparés aux critères définis.
+
+## Exemple de feedback
+
+![Résultat fictif avec points par feuille et notation manuelle](feedback-exemple.png)
+
+[Ouvrir la fiche de démonstration HTML](feedback-exemple.html). Le fichier peut être téléchargé et consulté dans un navigateur. Les données de cet exemple sont fictives.
+
+Pour une question sur le logiciel, utiliser les [Issues GitHub](https://github.com/1-pablo-rodriguez/analyseCalc/issues).
+
+**Auteur — Pablo Rodriguez**
