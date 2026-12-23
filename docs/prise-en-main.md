@@ -21,9 +21,8 @@ Pour une première utilisation, réunir les fichiers suivants.
 
 | Document | Rôle |
 |---|---|
-| Classeur de correction `.ods` | Contient les résultats, formules et mises en forme attendus |
-| Fichier d'analyse `.xml` | Décrit les critères, les points et les paramètres de l'évaluation |
-| Classeurs remis `.ods` | Contiennent le travail des étudiants |
+| Classeur de correction `.ods` | Contient les résultats, formules et mises en forme attendus. Ce fichier permettra de créer le fichier d'analyse. |
+| Classeurs remis `.ods` | Contiennent le travail des étudiants dans un dossier sur votre poste. |
 | Liste des étudiants `.csv` | Facultative, permet le rapprochement des notes avec une liste nominative |
 | Classeurs `POINTSPLUS` | Facultatifs, contiennent la notation manuelle complémentaire |
 
