@@ -52,6 +52,49 @@ Le logiciel a été conçu pour accompagner les travaux dirigés et les évaluat
 
 Une évaluation est décrite dans un fichier XML. Elle peut être enregistrée dans la base des évaluations, réouverte, modifiée ou dupliquée pour un prochain TD.
 
+### Parcours d'une évaluation
+
+```mermaid
+flowchart TD
+    subgraph P["1. Préparation de l'évaluation"]
+        A["Classeur de correction ODS"] --> B["Génération du fichier d'analyse XML"]
+        B --> C["Sélection des critères et attribution des points"]
+        C --> Z[("Base de données des évaluations")]
+    end
+
+    subgraph E["2. Préparation de la liste des étudiants"]
+        H["Fichier CSV des étudiants"] --> N[("Base de données des listes d'étudiants")]
+    end
+
+    subgraph Q["3. Correction et notation"]
+        D["Évaluation automatique des classeurs ODS"]
+        F["Notation manuelle POINTSPLUS facultative"]
+        D --> G["Calcul de la note finale"]
+        F --> G
+    end
+
+    Z --> D
+    N --> D
+    C --> D
+
+    subgraph R["4. Résultats de l'évaluation"]
+        G --> K["Feedbacks HTML dans une archive ZIP"]
+        G --> I["Fichier CSV des notes"]
+        G --> J["Bilan statistique dans AnalyseCalc"]
+    end
+
+    K --> L["Importation dans Moodle"]
+    I --> L
+
+    style P fill:#233e63,stroke:#80a9de,color:#ffffff,stroke-width:2px
+    style E fill:#49355f,stroke:#b79cdb,color:#ffffff,stroke-width:2px
+    style Q fill:#254c3c,stroke:#80bb94,color:#ffffff,stroke-width:2px
+    style R fill:#60431f,stroke:#e0b56c,color:#ffffff,stroke-width:2px
+    style L fill:#7c3c1b,stroke:#f1a66e,color:#ffffff,stroke-width:2px
+```
+
+Le fichier d'analyse définit ce qui est évalué et le nombre de points attribué à chaque critère. Il peut être réutilisé d'une année à l'autre ou adapté à un autre exercice. Le classeur de correction sert à construire ce fichier, puis les classeurs rendus par les étudiants sont comparés aux critères définis.
+
 ## Un feedback individuel et détaillé
 
 Chaque étudiant reçoit un document HTML autonome, consultable dans un navigateur. Les informations sont organisées en sections repliables avec un menu de navigation fixe et des commandes permettant d'adapter la taille du texte.
