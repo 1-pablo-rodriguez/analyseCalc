@@ -15,7 +15,7 @@
 
 [![Documentation](https://img.shields.io/badge/Documentation-Guide%20utilisateur-355F91?style=for-the-badge)](docs/README.md)
 
-AnalyseCalc est un logiciel libre d'évaluation des classeurs au format OpenDocument Spreadsheet (`.ods`), développé par Pablo Rodriguez pour l'enseignement de l'informatique à l'université.
+AnalyseCalc est un logiciel libre d'évaluation des classeurs au format OpenDocument Spreadsheet (`.ods`), développé par Pablo Rodriguez pour **l'enseignement de l'informatique à l'université**.
 
 Il permet à l'enseignant de construire ses propres critères de correction à partir d'un classeur de référence, de corriger les travaux remis par une promotion et de restituer à chaque étudiant un feedback détaillé. L'évaluation peut porter sur le résultat obtenu, la méthode de calcul, la mise en forme et l'organisation du classeur.
 
