@@ -37,7 +37,7 @@ La fenêtre d'accueil propose principalement deux fonctions.
 
 - **Créer ou modifier un fichier d'analyse** ouvre l'éditeur de critères et de barème.
 
-  ![Fenêtre de création et de modification d'un fichier d'analyse](<fenêtre create.png>)
+  ![Fenêtre de création et de modification d'un fichier d'analyse](fenetre-create.png)
 
   *Fenêtre de préparation d'une évaluation, avec l'arborescence du classeur et les informations du fichier d'analyse.*
 
