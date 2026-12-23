@@ -56,8 +56,15 @@ La fenêtre d'accueil propose principalement deux fonctions.
 
    ![Bouton Générer un nouveau fichier d'analyse](Générer_un_fichier_analyse.png)
 
-3. Dans l'arborescence, sélectionner les critères à évaluer, leur attribuer des points et définir les propriétés de l'évaluation, notamment son titre et son barème.
-4. Cliquer sur **Enregistrer l'évaluation dans la base des évaluations**, puis saisir le nom de la nouvelle évaluation.
+3. Dans l'arborescence, sélectionner les critères à évaluer, leur attribuer des points et, facultativement, des repères statistiques.
+
+   ![Bouton et fenêtre des attributs pour sélectionner les critères à évaluer](Modifier_un_fichier_analyse.png)
+
+4. Définir les propriétés de l'évaluation, notamment son titre, son barème et son coefficient de progression.
+
+   ![Bouton et fenêtre des propriétés du fichier d'analyse](Propriétés_fichier_analyse.png)
+
+5. Cliquer sur **Enregistrer l'évaluation dans la base des évaluations**, puis saisir le nom de la nouvelle évaluation.
 
 Lorsque cette première évaluation est enregistrée dans la base, revenir à l'accueil d'AnalyseCalc. Le bouton **Évaluer les fichiers des étudiants** devient accessible. Il est alors possible de charger l'évaluation créée et de sélectionner le dossier contenant les classeurs remis.
 
