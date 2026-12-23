@@ -195,9 +195,9 @@ AnalyseCalc traite les classeurs au format `.ods`, notamment ceux produits avec 
 
 ### Installer AnalyseCalc sous Windows
 
-**[Télécharger l'installateur Windows 64 bits — version 3.0.0](https://github.com/1-pablo-rodriguez/analyseCalc/releases/download/v3.0.0/Installation_analyseCalc_3.0.0_x64.exe)**
+**[Télécharger la dernière version de l'installateur Windows 64 bits](https://github.com/1-pablo-rodriguez/analyseCalc/releases/latest)**
 
-1. Télécharger le fichier `Installation_analyseCalc_3.0.0_x64.exe`.
+1. Télécharger le fichier `Installation_analyseCalc_<version>_x64.exe` correspondant à la dernière version.
 2. Ouvrir le fichier et suivre l'assistant d'installation en français.
 3. Lancer AnalyseCalc depuis le menu Démarrer.
 

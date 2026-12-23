@@ -106,7 +106,7 @@ public final class about extends JFrame {
 		btnNewButton.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				 try { 
-			         String url = "https://forge.chapril.org/pablo/analyseCalc/releases";
+			         String url = onLine.verificationNewVersion.RELEASES_URL;
 			         java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
 			       }
 			       catch (java.io.IOException e1) {

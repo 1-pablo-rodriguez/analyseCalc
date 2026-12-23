@@ -7,7 +7,7 @@ AnalyseCalc permet de corriger les classeurs OpenDocument Spreadsheet (`.ods`) �
 ## Installer le logiciel
 
 1. Télécharger l'installateur dans les [Releases GitHub](https://github.com/1-pablo-rodriguez/analyseCalc/releases/latest).
-2. Ouvrir le fichier `Installation_analyseCalc_3.0.0_x64.exe`.
+2. Ouvrir le fichier `Installation_analyseCalc_<version>_x64.exe` téléchargé.
 3. Suivre l'assistant d'installation en français.
 4. Lancer AnalyseCalc depuis le menu Démarrer. Un raccourci Bureau peut être créé lors de l'installation.
 

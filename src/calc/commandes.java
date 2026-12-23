@@ -28,7 +28,7 @@ public class commandes {
 	//*************************
 	//**       version       **
 	//*************************
-	public static String version ="V3.0.0"; // La version actuelle
+	public static String version ="V3.1.0"; // La version actuelle
 	public static Boolean newVersion = false;
 	public static String nameNewVersion = "";
 	public static String branch = "Origin";

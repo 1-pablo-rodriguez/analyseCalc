@@ -4,7 +4,7 @@
 
 # Documentation d'AnalyseCalc
 
-Guide utilisateur pour la version 3.0.0, destiné aux enseignants qui préparent et corrigent des travaux sur tableur ainsi qu'aux étudiants qui consultent leurs résultats.
+Guide utilisateur pour la version 3.1.0, destiné aux enseignants qui préparent et corrigent des travaux sur tableur ainsi qu'aux étudiants qui consultent leurs résultats.
 
 [Télécharger AnalyseCalc pour Windows 64 bits](https://github.com/1-pablo-rodriguez/analyseCalc/releases/latest) · [Accueil du projet](../README.md)
 

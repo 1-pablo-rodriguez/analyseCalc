@@ -1,143 +1,67 @@
 package onLine;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.URL;
-import java.net.UnknownHostException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-
+import calc.commandes;
 
 public class verificationNewVersion {
-	
-	
-	
-	 public verificationNewVersion() {
-		 	   
-		 
-	        String host = "forge.chapril.org";
-	        int timeout = 2000; // 5 seconds
 
-	        // Vérifier la connectivité avec un ping
-	        try {
-	            InetAddress address = InetAddress.getByName(host);
-	            if (!address.isReachable(timeout)) {
-	                System.err.println("Host is not reachable: " + host);
-	                return; // Sortir de la procédure si le ping échoue
-	            }
-	        } catch (UnknownHostException e) {
-	            System.err.println("Unknown host: " + host);
-	            return; // Sortir de la procédure si l'hôte est inconnu
-	        } catch (IOException e) {
-	            System.err.println("IOException during ping: " + e.getMessage());
-	            return; // Sortir de la procédure en cas d'IOException
-	        }
-		 
-	 		HttpURLConnection conn = null ;
-		    try {
-		    	
-		    	URL url = new URL("https://forge.chapril.org/pablo/analyseCalc/releases");
-	            conn = (HttpURLConnection) url.openConnection();
-	            conn.setRequestMethod("GET");
-	            conn.setConnectTimeout(5000); // 5 seconds timeout for connection
-	            conn.setReadTimeout(5000); // 5 seconds timeout for reading
+	public static final String RELEASES_URL = "https://github.com/1-pablo-rodriguez/analyseCalc/releases";
+	private static final String API_DERNIERE_VERSION =
+			"https://api.github.com/repos/1-pablo-rodriguez/analyseCalc/releases/latest";
+	private static final Pattern TAG_VERSION =
+			Pattern.compile("\"tag_name\"\\s*:\\s*\"[vV]?(\\d+\\.\\d+\\.\\d+)\"");
 
-	            int status = conn.getResponseCode();
-	            if (status != HttpURLConnection.HTTP_OK) {
-	                throw new IOException("HTTP error code: " + status);
-	            }
+	public verificationNewVersion() {
+		commandes.newVersion = false;
+		commandes.nameNewVersion = "";
+		HttpURLConnection connexion = null;
+		try {
+			connexion = (HttpURLConnection) URI.create(API_DERNIERE_VERSION).toURL().openConnection();
+			connexion.setRequestProperty("Accept", "application/vnd.github+json");
+			connexion.setRequestProperty("User-Agent", "analyseCalc/" + commandes.version);
+			connexion.setConnectTimeout(2500);
+			connexion.setReadTimeout(3000);
 
+			if (connexion.getResponseCode() != HttpURLConnection.HTTP_OK) return;
 
-		        BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-		        
-		        String line;
-		        StringBuilder content = new StringBuilder();
-
-		        while ((line = reader.readLine()) != null) {
-		            content.append(line);
-		        }
-		        reader.close();
-		        conn.disconnect();
-		        
-		     // Motif de la sous-chaîne recherchée Vx.x.x
-		        String pattern = "V\\d+\\.\\d+\\.\\d+";
-
-		        // Création du motif de recherche
-		        Pattern regex = Pattern.compile(pattern);
-
-		        // Création du matcher pour l'entrée donnée
-		        Matcher matcher = regex.matcher(content);
-
-		        //Version max
-		        int versionMax = 0;
-		        
-		        // Parcours des correspondances
-		        while (matcher.find()) {
-		            // Récupération de la sous-chaîne correspondante
-		            String match = matcher.group();
-
-		            // Conversion en nombre entier
-		            String numericString = match.replaceAll("[^\\d.]", "");
-
-		            
-		            versionMax = versionNombre(numericString);
-		            
-		            if(versionMax>0) {
-		            	 System.out.println("La nouvelle version est disponible !");
-		            	 System.out.println(match);
-		            	 calc.commandes.newVersion = true;
-		            	 calc.commandes.nameNewVersion = match;
-		            	 return;
-		            }
-		        }
-		    } catch (IOException e) {
-		    	if(conn!=null) conn.disconnect();
-		        e.printStackTrace();
-		    }
-	
-	 }
-	 
-	 
-	 /**
-	     * Retour un entier qui correspond à la version.<br>
-	     * La première valeur est multipliée par 1 000 000.<br>
-	     * La seconde valeur est multipliée par 1 000.<br>
-	     * La troisième valeur n'est pas multipliée.<vr>
-	     * 
-	     * @param versionForge
-	     * @return
-	     */
-	    public static Integer versionNombre(String versionForge) {
-	    	String[] VersionApplicationSplit = calc.commandes.version.replaceAll("V", "").split("\\.");
-	   	 	String[] VersionForgeSplit = versionForge.split("\\.");
-	    	
-	        boolean newVersion = false;
-	        
-	        if( Integer.valueOf(VersionApplicationSplit[0]) < Integer.valueOf(VersionForgeSplit[0]) ) {
-	        	newVersion=true;
-	        }else if ((Integer.valueOf(VersionApplicationSplit[0])==Integer.valueOf(VersionForgeSplit[0]))
-				&& (Integer.valueOf(VersionApplicationSplit[1]) < Integer.valueOf(VersionForgeSplit[1]))) {
-	        	newVersion=true;
-	        }else if ((Integer.valueOf(VersionApplicationSplit[0])==Integer.valueOf(VersionForgeSplit[0]))
-	    			&& (Integer.valueOf(VersionApplicationSplit[1]) == Integer.valueOf(VersionForgeSplit[1]))
-	    			&& (Integer.valueOf(VersionApplicationSplit[2])<Integer.valueOf(VersionForgeSplit[2])) ){
-	        	newVersion=true;
+			try (InputStream flux = connexion.getInputStream()) {
+				String reponse = new String(flux.readAllBytes(), StandardCharsets.UTF_8);
+				Matcher tag = TAG_VERSION.matcher(reponse);
+				if (tag.find() && versionNombre(tag.group(1)) > 0) {
+					commandes.nameNewVersion = "V" + tag.group(1);
+					commandes.newVersion = true;
+					System.out.println("Nouvelle version disponible : " + commandes.nameNewVersion);
+				}
 			}
-	        
-	        if(newVersion) {
-	        	return Integer.valueOf(VersionForgeSplit[0])*1000000 + Integer.valueOf(VersionForgeSplit[1])*1000 + Integer.valueOf(VersionForgeSplit[2]);
-	        }
-	        
-	        return 0;
-	    }
-	    
-		
-	 
-	 
+		} catch (IOException | NumberFormatException e) {
+			System.out.println("Impossible de vérifier les mises à jour d’analyseCalc : " + e.getMessage());
+		} finally {
+			if (connexion != null) connexion.disconnect();
+		}
+	}
+
+	/** Retourne le numéro de version disponible sous forme d'entier s'il est plus récent, sinon zéro. */
+	public static Integer versionNombre(String versionDisponible) {
+		String[] actuelle = commandes.version.replaceFirst("^[vV]", "").split("\\.");
+		String[] disponible = versionDisponible.replaceFirst("^[vV]", "").split("\\.");
+
+		if (actuelle.length != 3 || disponible.length != 3) return 0;
+		for (int i = 0; i < actuelle.length; i++) {
+			int numeroActuel = Integer.parseInt(actuelle[i]);
+			int numeroDisponible = Integer.parseInt(disponible[i]);
+			if (numeroDisponible < numeroActuel) return 0;
+			if (numeroDisponible > numeroActuel) {
+				return Integer.parseInt(disponible[0]) * 1000000
+						+ Integer.parseInt(disponible[1]) * 1000 + Integer.parseInt(disponible[2]);
+			}
+		}
+		return 0;
+	}
 }
-
-
