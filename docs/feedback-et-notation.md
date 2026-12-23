@@ -18,6 +18,10 @@ Par exemple, 750 points gagnés sur un total de 1 000, avec un barème de 20 et 
 
 Un coefficient compris entre 0 et 1 valorise davantage les réussites partielles. Un coefficient de 1 établit une relation linéaire entre les points et la note. Un coefficient supérieur à 1 valorise davantage une réussite proche de la totalité des critères.
 
+![Effet du coefficient de progression sur la note sur 20, pour les coefficients 0,5, 1, 2 et 3](coefficient-progression.png)
+
+La ligne verticale à 50 % permet de comparer les quatre coefficients pour un même résultat. Lorsque tous les points sont obtenus, la note atteint le barème quel que soit le coefficient.
+
 | Pourcentage des points | Coef. 0,5 | Coef. 1 | Coef. 2 | Coef. 3 |
 |---:|---:|---:|---:|---:|
 | 25 % | 10,00 | 5,00 | 1,25 | 0,31 |
