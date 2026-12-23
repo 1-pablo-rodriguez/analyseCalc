@@ -37,7 +37,9 @@ Dans un enseignement sur tableur, deux classeurs qui présentent les mêmes rés
 
 Le logiciel a été conçu pour accompagner les travaux dirigés et les évaluations, notamment en histoire, en géographie, en administration économique et sociale (AES) et en langues étrangères appliquées (LEA) à **l'Université d'Artois**.
 
-![Logo de l'université d'Artois](docs/Université_Artois.svg)
+<p align="center">
+  <img src="docs/Université_Artois.svg" alt="Logo de l'Université d'Artois">
+</p>
 
 - **Pour l'enseignant**, définir un barème précis, harmoniser la correction et repérer les difficultés récurrentes dans une promotion.
 - **Pour l'étudiant**, comprendre la note obtenue, identifier les erreurs et mesurer sa maîtrise des différentes compétences.
