@@ -182,6 +182,8 @@ Il peut aussi calculer une empreinte SHA-256 des erreurs relevées sur les crit�
 
 ## Gestion des évaluations
 
+![Fenêtre de la base de données des évaluations](docs/fenetre-baseEvaluation.png)
+
 - Base de données des évaluations avec un index XML et un fichier par évaluation.
 - Classement par niveau, modification des propriétés et duplication d'une évaluation.
 - Gestion de listes d'étudiants et export des notes au format CSV.
