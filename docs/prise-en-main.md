@@ -33,9 +33,11 @@ Un fichier XLSX peut être converti au format ODS dans un tableur compatible. V�
 
 La fenêtre d'accueil propose principalement deux fonctions.
 
+ ![Fenêtre d'accueil permettant soit d'évaluer des fichier, soit de créer ou de modifier des fichier d'analyse](fenêtre_acceuil.png).
+
 - **Créer ou modifier un fichier d'analyse** ouvre l'éditeur de critères et de barème.
 
- ![Fenêtre de création et de modification d'un fichier d'analyse](<fenêtre create.png>)
+  ![Fenêtre de création et de modification d'un fichier d'analyse](<fenêtre create.png>)
 
   *Fenêtre de préparation d'une évaluation, avec l'arborescence du classeur et les informations du fichier d'analyse.*
 
