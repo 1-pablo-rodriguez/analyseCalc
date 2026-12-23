@@ -6,6 +6,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
@@ -44,6 +45,7 @@ import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.plaf.SplitPaneUI;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
+import javax.swing.text.JTextComponent;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
@@ -952,18 +954,12 @@ public final class create extends JFrame {
 			JOptionPane.showMessageDialog(tree, "Un nœud POINTSPLUS existe déjà. Sélectionnez-le pour le modifier.");
 			return;
 		}
-		JTextField bareme = new JTextField(noeud.getAttributs().getOrDefault(PointsPlus.BAREME, "5"), 12);
+		JTextField bareme = new JTextField(noeud.getAttributs().getOrDefault(PointsPlus.BAREME, "5"), 4);
 		JComboBox<String> evaluer = new JComboBox<String>(new String[]{"true", "false"});
 		evaluer.setSelectedItem(ajout || noeud.isEvaluer() ? "true" : "false");
-		JTextField cheminImage = new JTextField(ajout ? "" : node.decoderEntitesXML(
-				noeud.getAttributs().getOrDefault(PointsPlus.IMAGE, "")), 28);
-		JPanel panneau = new JPanel(new GridLayout(0, 2, 8, 8));
-		panneau.add(new JLabel("Barème POINTSPLUS"));
-		panneau.add(bareme);
-		panneau.add(new JLabel("Évaluer"));
-		panneau.add(evaluer);
-		panneau.add(new JLabel("Image PNG (facultative)"));
-		panneau.add(creerPanneauImagePng(cheminImage));
+		JTextArea cheminImage = new JTextArea(ajout ? "" : node.decoderEntitesXML(
+				noeud.getAttributs().getOrDefault(PointsPlus.IMAGE, "")), 4, 42);
+		JPanel panneau = creerPanneauPointsPlus(bareme, evaluer, cheminImage);
 		while (JOptionPane.showConfirmDialog(tree, panneau, "Notation manuelle POINTSPLUS",
 				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
 			String valeur;
@@ -976,7 +972,7 @@ public final class create extends JFrame {
 			node manuel = ajout ? new node(PointsPlus.NOM) : noeud;
 			manuel.addAttribut(PointsPlus.BAREME, valeur);
 			manuel.addAttribut("evaluer", (String) evaluer.getSelectedItem());
-			manuel.addAttribut(PointsPlus.IMAGE, cheminImage.getText().strip());
+			manuel.addAttribut(PointsPlus.IMAGE, lireCheminImage(cheminImage));
 			if (ajout) {
 				noeud.addEnfant(manuel);
 				DefaultMutableTreeNode branche = new DefaultMutableTreeNode(manuel);
@@ -992,23 +988,61 @@ public final class create extends JFrame {
 		}
 	}
 
+	private static JPanel creerPanneauPointsPlus(JTextField bareme, JComboBox<String> evaluer, JTextArea cheminImage) {
+		cheminImage.setFont(bareme.getFont());
+		cheminImage.setLineWrap(true);
+		cheminImage.setWrapStyleWord(false);
+		cheminImage.setMargin(new Insets(5, 6, 5, 6));
+		cheminImage.setCaretPosition(0);
+		evaluer.setPrototypeDisplayValue("false");
+
+		JPanel panneau = new JPanel(new MigLayout("insets 10 12 10 12, wrap 2",
+				"[left]16[grow, left]", "[]8[]12[]5[]"));
+		JLabel labelBareme = new JLabel("Barème POINTSPLUS");
+		labelBareme.setLabelFor(bareme);
+		panneau.add(labelBareme);
+		panneau.add(bareme, "w pref!");
+		JLabel labelEvaluer = new JLabel("Évaluer");
+		labelEvaluer.setLabelFor(evaluer);
+		panneau.add(labelEvaluer);
+		panneau.add(evaluer, "w pref!");
+		JLabel labelImage = new JLabel("Image PNG (facultative)");
+		labelImage.setLabelFor(cheminImage);
+		panneau.add(labelImage);
+		panneau.add(creerBoutonChoisirImagePng(cheminImage), "alignx right");
+		JScrollPane defilementImage = new JScrollPane(cheminImage,
+				JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		panneau.add(defilementImage, "span 2, growx");
+		return panneau;
+	}
+
 	private static JPanel creerPanneauImagePng(JTextField cheminImage) {
-		JButton choisirImage = new JButton("Parcourir…");
 		JPanel panneauImage = new JPanel(new BorderLayout(6, 0));
 		panneauImage.add(cheminImage, BorderLayout.CENTER);
-		panneauImage.add(choisirImage, BorderLayout.EAST);
+		panneauImage.add(creerBoutonChoisirImagePng(cheminImage), BorderLayout.EAST);
+		return panneauImage;
+	}
+
+	private static String lireCheminImage(JTextComponent cheminImage) {
+		return cheminImage.getText().replace("\r", "").replace("\n", "").strip();
+	}
+
+	private static JButton creerBoutonChoisirImagePng(JTextComponent cheminImage) {
+		JButton choisirImage = new JButton("Parcourir…");
 		choisirImage.addActionListener(e -> {
 			JFileChooser choix = new JFileChooser();
 			choix.setDialogTitle("Choisir une image PNG");
 			choix.setFileFilter(new FileNameExtensionFilter("Images PNG (*.png)", "png"));
 			choix.setAcceptAllFileFilterUsed(false);
 			choix.setFileSelectionMode(JFileChooser.FILES_ONLY);
-			if (!cheminImage.getText().isBlank()) choix.setSelectedFile(new File(cheminImage.getText().strip()));
-			if (choix.showOpenDialog(panneauImage) == JFileChooser.APPROVE_OPTION) {
+			String chemin = lireCheminImage(cheminImage);
+			if (!chemin.isBlank()) choix.setSelectedFile(new File(chemin));
+			if (choix.showOpenDialog(cheminImage) == JFileChooser.APPROVE_OPTION) {
 				cheminImage.setText(choix.getSelectedFile().getAbsolutePath());
+				if (cheminImage instanceof JTextArea) cheminImage.setCaretPosition(0);
 			}
 		});
-		return panneauImage;
+		return choisirImage;
 	}
 
 	private static void modifierCommentaire(node commentaire) {

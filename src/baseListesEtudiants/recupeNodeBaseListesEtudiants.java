@@ -1,73 +1,24 @@
 package baseListesEtudiants;
 
+import java.io.IOException;
 
-
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStreamReader;
-import java.nio.file.Paths;
-
-import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 
 import calc.commandes;
-import xml.EnsembleFichiers;
-import xml.node;
-import xml.transformeXLMtoNode;
 
-/**
- * 
- * @author pabr6
- *
- */
+/** Charge le catalogue des listes, sans lire les étudiants des autres listes. */
 public class recupeNodeBaseListesEtudiants {
 	private boolean Hasliste = false;
-	
-	public recupeNodeBaseListesEtudiants() {
-		File file = null;
-		String	directoryName = Paths.get("").toAbsolutePath().toString();
-		 
-		if(commandes.os.contains("Win")) {
-			file = new File(directoryName + "\\" + "base_listes_etudiants.xml");
-		}else {
-			file = new File(directoryName + "/" + "base_listes_etudiants.xml");
-		}
-		
-		if(file!=null) {
-			BufferedReader br;
-			try {
-				br = new BufferedReader(
-				        new InputStreamReader(
-				            new FileInputStream(file.getAbsoluteFile()), "UTF-8"));
-				String line;
-				StringBuilder targetString = new StringBuilder();
-				while ((line = br.readLine()) != null) {
-					targetString.append(line);
-				}
-				String codeTexte = targetString.toString().replace("\t","").replace("\r", "").replace("\n", "");
-				codeTexte = codeTexte.replaceAll(">/{1,}<", "><");
-				
-				new transformeXLMtoNode(codeTexte, false, null);
-				
-				node nodRetourne = transformeXLMtoNode.getNodeRoot();
 
-				
-//				node nodRetourne = new node(codeTexte);
-				
-				if(nodRetourne.getNameNode().equals("fichier")) {
-					nodRetourne.setNameNode("ListesEtudiants");
-				}
-				
-				commandes.listesEtudiants = nodRetourne;
-				if(nodRetourne.getEnfants().size()>0) Hasliste=true;
-				
-			}catch (Exception e) {
-				JLabel texte = new JLabel("<html><p>La base de données des listes des étudiants<br>n'est pas située dans le même répertoire que celui de l'application.</p></html>");
-				JOptionPane.showMessageDialog(null, texte);
-			}
+	public recupeNodeBaseListesEtudiants() {
+		try {
+			commandes.listesEtudiants = IndexBaseEtudiants.lire(IndexBaseEtudiants.fichierParDefaut());
+			Hasliste = commandes.listesEtudiants.isHasEnfant();
+		} catch (IOException e) {
+			commandes.listesEtudiants = null;
+			JOptionPane.showMessageDialog(null, "Impossible de charger la base des listes d’étudiants.\n"
+					+ e.getMessage(), "Base des étudiants", JOptionPane.ERROR_MESSAGE);
 		}
-		
 	}
 
 	public boolean isHasliste() {
@@ -77,5 +28,4 @@ public class recupeNodeBaseListesEtudiants {
 	public void setHasliste(boolean hasliste) {
 		Hasliste = hasliste;
 	}
-	
 }

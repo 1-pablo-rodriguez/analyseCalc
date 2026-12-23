@@ -25,6 +25,7 @@ import javax.swing.event.ListSelectionListener;
 import javax.swing.table.TableColumnModel;
 
 import baseListesEtudiants.EmailValidator;
+import baseListesEtudiants.IndexBaseEtudiants;
 import baseListesEtudiants.chargeListeEtudiants;
 import baseListesEtudiants.ecritureBaseListesEtudiants;
 import baseListesEtudiants.idValidator;
@@ -225,7 +226,8 @@ public class baseDonneesListesEtudiants extends JFrame{
 		if(indexSelect>=0) {
 			selectRow();
 		}else {
-			table.setRowSelectionAllowed(false);
+			table.clearSelection();
+			table.setRowSelectionAllowed(true);
 		}
 	    instance.setVisible(true);
 	    isDispose=false;
@@ -275,9 +277,11 @@ public class baseDonneesListesEtudiants extends JFrame{
 		btnAddListeEtudiants.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				CustomInputDialogListeEtudiant.showCustomDialogInputStudentBase();
-				model.addOrUpdate();
-				table.setModel(model);
+				if (CustomInputDialogListeEtudiant.showCustomDialogInputStudentBase()) {
+					node entree = IndexBaseEtudiants.chercherParNom(commandes.listesEtudiants,
+							commandes.nodeCSV.getAttributs().get("nameListStudent"));
+					baseDonneesListesEtudiants.getInstance(commandes.listesEtudiants.getEnfants().indexOf(entree));
+				}
 			}
 		});
 		
@@ -285,6 +289,7 @@ public class baseDonneesListesEtudiants extends JFrame{
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				commandes.nodeCSV = null;
+				commandes.fourniCSV = false;
 				baseDonneesListesEtudiants.getInstance(-1);
 				lblNomListe.setText("Pas de liste sélectionnée.");
 			}
@@ -370,6 +375,7 @@ public class baseDonneesListesEtudiants extends JFrame{
 		                	((myTableStudent) tableStudent.getModel()).addStudent(nouvelEtudiant);
 		                	new ecritureBaseListesEtudiants(commandes.nodeCSV);
 		                	if(!ecritureBaseListesEtudiants.isErreur()) baseDonneesListesEtudiants.getInstance(indexSelect);
+							else commandes.nodeCSV.getEnfants().remove(nouvelEtudiant);
 		                }else {
 		                	JOptionPane.showMessageDialog(null, "<html>Impossible d'ajouter cet étudiant car l'ID et/ou le courriel"
 		                			+ "<br>sont déjà présents.", "Erreur", JOptionPane.ERROR_MESSAGE);
@@ -394,24 +400,21 @@ public class baseDonneesListesEtudiants extends JFrame{
 		   		 	return;
 				}
 				 // Créer un champ
-		        JTextField nameListeField = new JTextField();
+				JTextField nameListeField = new JTextField(indexSelect >= 0 && indexSelect < model.getRowCount()
+						? model.getNameListe(indexSelect) : "");
 		        
 		        // Créer un panneau pour les champs
 		        JPanel panel = new JPanel(new GridLayout(0, 1));
-		        panel.add(new JLabel("Nom de la liste à supprimé :"));
+			        panel.add(new JLabel("Nom de la liste à supprimer :"));
 		        panel.add(nameListeField);
 		        
 		        // Afficher la boîte de dialogue
 		        int result = JOptionPane.showConfirmDialog(null, panel, "Supprime une liste d'étudiants", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
 		        
 		        if (result == JOptionPane.OK_OPTION) {
-		        	node nodeRemove = commandes.listesEtudiants.retourneFirstNodeByNameAndAttributValueExactStrict("fileCSV", "nameListStudent", nameListeField.getText());
+					node nodeRemove = IndexBaseEtudiants.chercherParNom(commandes.listesEtudiants, nameListeField.getText());
 		        	if(nodeRemove!=null) {
-		        		commandes.listesEtudiants.getEnfants().remove(nodeRemove);
-		        		if(commandes.nodeCSV!=null)if(commandes.nodeCSV.getAttributs().get("nameListStudent").equals(nameListeField.getText())) {
-		        			commandes.nodeCSV=null;
-		        		}
-		        		ecritureBaseListesEtudiants.majBaseListesEtudiant();
+						ecritureBaseListesEtudiants.supprimerListe(nodeRemove);
 		        		if(!ecritureBaseListesEtudiants.isErreur()) baseDonneesListesEtudiants.getInstance(-1);
 		        	}else {
 		        		JOptionPane.showMessageDialog(null, "La liste n'a pas été trouvée dans la base de données.", "Erreur", JOptionPane.ERROR_MESSAGE);

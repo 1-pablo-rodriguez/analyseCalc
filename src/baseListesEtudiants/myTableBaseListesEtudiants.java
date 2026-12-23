@@ -55,14 +55,15 @@ public class myTableBaseListesEtudiants extends AbstractTableModel{
 	
 	public void addOrUpdate() {
 		new recupeNodeBaseListesEtudiants();
-		listes = new String[commandes.listesEtudiants.retourneFirstEnfant("ListesEtudiants").getEnfants().size()][columNames.size()];
-		node N = commandes.listesEtudiants.retourneFirstEnfant("ListesEtudiants");
-		for(int i = 0 ; i<N.getEnfants().size();i++) {
-			listes[i][0] = N.getEnfant(i).getAttributs().get("nameListStudent");
-			listes[i][1] = N.getEnfant(i).getAttributs().get("Year");
-			listes[i][2] = String.valueOf(N.getEnfant(i).getEnfants().size());
+		node index = commandes.listesEtudiants;
+		listes = new String[index == null ? 0 : index.getNbrEnfants()][columNames.size()];
+		for (int i = 0; i < listes.length; i++) {
+			node entree = index.getEnfant(i);
+			listes[i][0] = node.decoderEntitesXML(entree.getAttributs().get("nameListStudent"));
+			listes[i][1] = entree.getAttributs().get("Year");
+			listes[i][2] = entree.getAttributs().get("nombreEtudiants");
 		}
-		fireTableRowsInserted(0, commandes.listesEtudiants.getEnfants().size()-1);
+		fireTableDataChanged();
     }
 	
 	

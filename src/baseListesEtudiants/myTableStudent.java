@@ -56,7 +56,7 @@ public class myTableStudent extends AbstractTableModel{
 	public void addOrUpdate() {
 		if(commandes.nodeCSV==null) {
 			listes = new String[0][columNames.size()];
-			fireTableRowsInserted(0, 0);
+			fireTableDataChanged();
 			return;
 		}
 		if(!commandes.nodeCSV.isVide()) {
@@ -73,10 +73,10 @@ public class myTableStudent extends AbstractTableModel{
 			if(id==null) id = nodeImport.getAttributs().get("id");
 			if(email==null) email = nodeImport.getAttributs().get("email");
 		}else {
-			name=commandes.defaut_nameStudent;
-			firstname=commandes.defaut_firstnameStudent;
-			id=commandes.defaut_nameid;
-			email= commandes.defaut_nameemail;
+			if (name == null) name = commandes.defaut_nameStudent;
+			if (firstname == null) firstname = commandes.defaut_firstnameStudent;
+			if (id == null) id = commandes.defaut_nameid;
+			if (email == null) email = commandes.defaut_nameemail;
 		}
 		
 		
@@ -86,29 +86,32 @@ public class myTableStudent extends AbstractTableModel{
 						 commandes.nodeCSV.getEnfants().get(i).getAttributs().get(firstname)!=null &&
 						 commandes.nodeCSV.getEnfants().get(i).getAttributs().get(id)!=null &&
 						 commandes.nodeCSV.getEnfants().get(i).getAttributs().get(email)!=null) {
-					listes[i][0] = commandes.nodeCSV.getEnfants().get(i).getAttributs().get(name);
-					listes[i][1] = commandes.nodeCSV.getEnfants().get(i).getAttributs().get(firstname);
-					listes[i][2] = commandes.nodeCSV.getEnfants().get(i).getAttributs().get(id);
-					listes[i][3] = commandes.nodeCSV.getEnfants().get(i).getAttributs().get(email);
+					listes[i][0] = node.decoderEntitesXML(commandes.nodeCSV.getEnfants().get(i).getAttributs().get(name));
+					listes[i][1] = node.decoderEntitesXML(commandes.nodeCSV.getEnfants().get(i).getAttributs().get(firstname));
+					listes[i][2] = node.decoderEntitesXML(commandes.nodeCSV.getEnfants().get(i).getAttributs().get(id));
+					listes[i][3] = node.decoderEntitesXML(commandes.nodeCSV.getEnfants().get(i).getAttributs().get(email));
 				}
 			}
-			fireTableRowsInserted(0, commandes.nodeCSV.getEnfants().size()-1);
+			fireTableDataChanged();
 		}else {
 			listes = new String[0][columNames.size()];
-			fireTableRowsInserted(0, 0);
+			fireTableDataChanged();
 		}
 	}
 
 	public void removeRow(int row) {
-        if (row >= 0 && row < commandes.nodeCSV.getEnfants().size()) {
-        	commandes.nodeCSV.getEnfants().remove(row);
-            fireTableRowsDeleted(row, row);
-        }
+		if (commandes.nodeCSV != null && row >= 0 && row < commandes.nodeCSV.getEnfants().size()) {
+			node liste = commandes.nodeCSV;
+			node retire = liste.getEnfants().remove(row);
+			new ecritureBaseListesEtudiants(liste);
+			if (ecritureBaseListesEtudiants.isErreur()) liste.addEnfant(row, retire);
+			addOrUpdate();
+		}
 	}
 	
 	public void addStudent(node newStudent) {
 		if(commandes.nodeCSV!=null) {
-			commandes.nodeCSV.getEnfants().add(newStudent);
+			commandes.nodeCSV.addEnfant(newStudent);
 		}
 	}
 	

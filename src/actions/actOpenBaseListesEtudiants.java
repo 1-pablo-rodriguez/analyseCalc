@@ -7,9 +7,12 @@ import javax.swing.Action;
 import javax.swing.ImageIcon;
 
 import baseListesEtudiants.recupeNodeBaseListesEtudiants;
+import baseListesEtudiants.IndexBaseEtudiants;
+import baseListesEtudiants.chargeListeEtudiants;
 import calc.commandes;
 import fenetres.baseDonneesListesEtudiants;
 import fenetres.create;
+import xml.node;
 
 public class actOpenBaseListesEtudiants extends AbstractAction{
 
@@ -25,12 +28,12 @@ public class actOpenBaseListesEtudiants extends AbstractAction{
 		new recupeNodeBaseListesEtudiants();
 		if(commandes.listesEtudiants!=null) {
 			int index = -1;
-			if(commandes.nodeCSV!=null) if(!commandes.nodeCSV.isVide()) if(commandes.nodeCSV.getAttributs().get("nameListStudent")!=null) {
-				String nameList = commandes.nodeCSV.getAttributs().get("nameListStudent");
-				for(int i = 0 ;  i < commandes.listesEtudiants.retourneFirstEnfantsByName("ListesEtudiants").getEnfants().size(); i++) {
-					if(commandes.listesEtudiants.retourneFirstEnfantsByName("ListesEtudiants").getEnfants().get(i).getAttributs().get("nameListStudent").equals(nameList)) {
-						index = i;
-					}
+			if (commandes.nodeCSV != null) {
+				node entree = IndexBaseEtudiants.chercherParNom(commandes.listesEtudiants,
+						commandes.nodeCSV.getAttributs().get("nameListStudent"));
+				if (entree != null) {
+					index = commandes.listesEtudiants.getEnfants().indexOf(entree);
+					chargeListeEtudiants.chargeDansleNodeCSVListeEtudiants(index);
 				}
 			}
 			baseDonneesListesEtudiants.getInstance(index);

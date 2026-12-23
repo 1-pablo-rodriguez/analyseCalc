@@ -1,37 +1,46 @@
 package baseListesEtudiants;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.IOException;
+
+import javax.swing.JOptionPane;
 
 import calc.commandes;
+import xml.node;
 
 public class chargeListeEtudiants {
-
 	public static void chargeDansleNodeCSVListeEtudiants(Integer index) {
-		if(commandes.listesEtudiants!=null) {
-			if(commandes.listesEtudiants.retourneFirstEnfantsByName("ListesEtudiants").getEnfants().size()>index && index >= 0 ) {
-				commandes.nodeCSV = commandes.listesEtudiants.retourneFirstEnfantsByName("ListesEtudiants").getEnfants().get(index);
-				commandes.fourniCSV=true;
-			}else {
-				commandes.nodeCSV = null;
-				commandes.fourniCSV=false;
-			}
+		commandes.nodeCSV = null;
+		commandes.fourniCSV = false;
+		if (commandes.listesEtudiants == null || index == null || index < 0
+				|| index >= commandes.listesEtudiants.getNbrEnfants()) return;
+		try {
+			commandes.nodeCSV = IndexBaseEtudiants.charger(IndexBaseEtudiants.fichierParDefaut(),
+					commandes.listesEtudiants.getEnfant(index));
+			commandes.fourniCSV = true;
+		} catch (IOException e) {
+			signalerErreur(e);
 		}
 	}
-	
+
 	public static void chargeDansLeNodeCSVListeEtudiants(String nameListe) {
 		commandes.nodeCSV = null;
 		commandes.fourniCSV = false;
-		if (nameListe == null || nameListe.isBlank()) {
-			return;
-		}
-		if (commandes.listesEtudiants == null && Files.isReadable(Path.of("base_listes_etudiants.xml"))) {
-			new recupeNodeBaseListesEtudiants();
-		}
-		if (commandes.listesEtudiants != null) {
-			commandes.nodeCSV = commandes.listesEtudiants.retourneFirstEnfant("fileCSV", "nameListStudent", nameListe);
-			commandes.fourniCSV = commandes.nodeCSV != null;
+		if (nameListe == null || nameListe.isBlank()) return;
+		try {
+			node index = IndexBaseEtudiants.lire(IndexBaseEtudiants.fichierParDefaut());
+			commandes.listesEtudiants = index;
+			node entree = IndexBaseEtudiants.chercherParNom(index, nameListe);
+			if (entree != null) {
+				commandes.nodeCSV = IndexBaseEtudiants.charger(IndexBaseEtudiants.fichierParDefaut(), entree);
+				commandes.fourniCSV = true;
+			}
+		} catch (IOException e) {
+			signalerErreur(e);
 		}
 	}
-	
+
+	private static void signalerErreur(IOException erreur) {
+		JOptionPane.showMessageDialog(null, "Impossible de charger la liste d’étudiants.\n"
+				+ erreur.getMessage(), "Base des étudiants", JOptionPane.ERROR_MESSAGE);
+	}
 }
