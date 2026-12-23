@@ -54,11 +54,11 @@ flowchart TD
     K --> L["Importation dans Moodle"]
     I --> L
 
-    style P fill:#e3edf9,stroke:#5483b3
-    style E fill:#eae2f5,stroke:#9575b5
-    style Q fill:#e3f3e5,stroke:#59a36b
-    style R fill:#fff0d6,stroke:#d69b3c
-    style L fill:#f9d9ba,stroke:#e07b22
+    style P fill:#233e63,stroke:#80a9de,color:#ffffff,stroke-width:2px
+    style E fill:#49355f,stroke:#b79cdb,color:#ffffff,stroke-width:2px
+    style Q fill:#254c3c,stroke:#80bb94,color:#ffffff,stroke-width:2px
+    style R fill:#60431f,stroke:#e0b56c,color:#ffffff,stroke-width:2px
+    style L fill:#7c3c1b,stroke:#f1a66e,color:#ffffff,stroke-width:2px
 ```
 
 Le fichier d'analyse définit ce qui est évalué et le nombre de points attribué à chaque critère. Il peut être réutilisé d'une année à l'autre ou adapté à un autre exercice. Le classeur de correction sert à construire ce fichier, puis les classeurs rendus par les étudiants sont comparés aux critères définis.
