@@ -43,8 +43,6 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.swing.plaf.SplitPaneUI;
-import javax.swing.plaf.basic.BasicSplitPaneUI;
 import javax.swing.text.JTextComponent;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
@@ -108,10 +106,8 @@ public final class create extends JFrame {
 	 private JMenuBar menuBar = new JMenuBar();
 	 private static JButton buttonEvaluate;
 	 private static JToggleButton tglbtnTousLesNodes;
-	 private static JScrollPane ScrollPaneTableBouton = new JScrollPane( );
-	 private static JScrollBar verticalScrollBar = ScrollPaneTableBouton.getVerticalScrollBar();
+	 private static final JScrollPane scrollPaneInformations = new JScrollPane(textNodeSelect);
 	 private static JLabel lblInfo = new JLabel("Fichier d'analyse");
-	 private JPanel panelDroiteBoutons= new JPanel();
 	 public static boolean isDispose = true;
 	 
 	 private static create instance;
@@ -276,46 +272,16 @@ public final class create extends JFrame {
        
        panelLeft.add(leftScrollPane,BorderLayout.CENTER);
        
-       JScrollPane rightScrollPane = new JScrollPane();
-
-       textNodeSelect.setBackground(Color.LIGHT_GRAY);
        textNodeSelect.setBackground(Color.LIGHT_GRAY);
 
 	    // Récupère la police actuelle et change juste la taille
 	    Font current = textNodeSelect.getFont();
 	    textNodeSelect.setFont(current.deriveFont((float) 20)); // 20pt
 
-	    ScrollPaneTableBouton = new JScrollPane( );
-	   	panelDroiteBoutons.setBackground(Color.LIGHT_GRAY);
-	
-	   	panelDroiteBoutons.setBorder(null);
-		panelDroiteBoutons.setLayout(new MigLayout("", "[40px:n,fill][40px:n,fill][40px:n,fill][40px:n,fill][40px:n,fill][40px:n,fill]", "[20px][40px][40px][60px][60px][60px][60px][60px][60px][60px][60px][60px][60px]"));
-		   
-	   	rightScrollPane.setViewportView(panelDroiteBoutons);
-	   	ScrollPaneTableBouton.setViewportView(textNodeSelect);
-	   	
-	   	JSplitPane splitPane2 = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, rightScrollPane, ScrollPaneTableBouton );
-	    splitPane2.setBounds(10, 10, 1364, 783);
-	    splitPane2.setDividerLocation(0.4);
-	    splitPane2.setOneTouchExpandable(true);
-	    SplitPaneUI spui = splitPane2.getUI();
-	    if (spui instanceof BasicSplitPaneUI) {
-	        ((BasicSplitPaneUI) spui).getDivider().addMouseListener(new MouseAdapter() {
-	            @Override
-	            public void mouseClicked(MouseEvent arg0) {
-	                if (arg0.getClickCount() == 2) {
-	             	   Dimension size1 = rightScrollPane.getPreferredSize();
-	                    int dividerLocation = splitPane2.getOrientation() == JSplitPane.HORIZONTAL_SPLIT ?
-	                            size1.width : size1.height;
-	                    splitPane2.setDividerLocation(dividerLocation);
-	                }
-	            }
-	        });
-	    }
-    
-	    JSplitPane splitPane1 = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, panelLeft, splitPane2 );
+	    JSplitPane splitPane1 = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, panelLeft, scrollPaneInformations);
 	    splitPane1.setBounds(10, 10, 1364, 783); //10, 10, 1364, 783
 	    splitPane1.setDividerLocation(0.25);
+	    splitPane1.setResizeWeight(0.25);
 	   
 	
 	    leftScrollPane.setViewportView(tree);
@@ -331,7 +297,6 @@ public final class create extends JFrame {
 	    }
 
 	   this.setExtendedState(MAXIMIZED_BOTH);
-	   rightScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
 	   
 	   positionScrollDebut();
 	   ListenerAction();
@@ -1143,7 +1108,8 @@ public final class create extends JFrame {
 		// Positionne le curseur au début du texte pour que le JScrollPane affiche le haut
         SwingUtilities.invokeLater(() -> {
         	textNodeSelect.setCaretPosition(0);
-            verticalScrollBar.setValue(verticalScrollBar.getMinimum());
+            JScrollBar barre = scrollPaneInformations.getVerticalScrollBar();
+            barre.setValue(barre.getMinimum());
         });
 	}
 	
