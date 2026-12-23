@@ -13,7 +13,7 @@ AnalyseCalc permet de corriger les classeurs OpenDocument Spreadsheet (`.ods`) �
 
 L'installateur contient le runtime Java 21 et les bibliothèques nécessaires. L'installation est effectuée par défaut pour l'utilisateur courant dans le répertoire `%LOCALAPPDATA%\Programs\analyseCalc`.
 
-Une base d'évaluations vide est disponible lors d'une nouvelle installation. La liste des étudiants est créée au besoin par le logiciel.
+Lors d'une nouvelle installation, la base de données des évaluations est vide. La base des listes d'étudiants est également créée au besoin par le logiciel.
 
 ## Préparer les documents
 
@@ -47,7 +47,19 @@ La fenêtre d'accueil propose principalement deux fonctions.
 
   *Fenêtre d'évaluation des étudiants, avec les options de correction et les informations de l'évaluation chargée.*
 
-Dans l'éditeur, générer un fichier d'analyse depuis le classeur de correction, sélectionner les critères et leur attribuer des points. Dans la fenêtre de correction, charger cette analyse et choisir le dossier des remises.
+**Lors de la première utilisation, le bouton « Évaluer les fichiers des étudiants » est désactivé**, car la base de données des évaluations est vide. La première étape consiste donc à créer une évaluation et à l'enregistrer dans la base.
+
+## Créer une évaluation
+
+1. Préparer un classeur de correction au format `.ods`.
+2. Depuis la fenêtre d'accueil, cliquer sur **Créer ou modifier un fichier d'analyse**.
+3. Utiliser **Générer un nouveau fichier d'analyse** (`Ctrl+N`) et sélectionner le classeur de correction.
+4. Dans l'arborescence, sélectionner les critères à évaluer, leur attribuer des points et définir les propriétés de l'évaluation, notamment son titre et son barème.
+5. Cliquer sur **Enregistrer l'évaluation dans la base des évaluations**, puis saisir le nom de la nouvelle évaluation.
+
+Lorsque cette première évaluation est enregistrée dans la base, revenir à l'accueil d'AnalyseCalc. Le bouton **Évaluer les fichiers des étudiants** devient accessible. Il est alors possible de charger l'évaluation créée et de sélectionner le dossier contenant les classeurs remis.
+
+Le [chapitre Créer une évaluation](creer-evaluation.md) détaille les différentes étapes de préparation et de paramétrage du fichier d'analyse.
 
 Pour limiter les erreurs de préparation, effectuer un premier essai avec une copie fictive ou un classeur de test avant de traiter une promotion complète.
 
