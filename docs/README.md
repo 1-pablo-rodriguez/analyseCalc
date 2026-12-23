@@ -24,15 +24,41 @@ Guide utilisateur pour la version 3.1.0, destiné aux enseignants qui préparent
 
 ```mermaid
 flowchart TD
-    A["Classeur de correction ODS"] --> B["Fichier d'analyse XML"]
-    B --> C["Sélection des critères et attribution des points"]
-    C --> D["Évaluation des remises ODS"]
-    E["Liste des étudiants"] --> D
-    F["Évaluation manuelle POINTSPLUS (facultative)"] --> G["Calcul de la note finale"]
-    D --> G
-    G --> H["Feedbacks HTML"]
-    G --> I["Fichier CSV des notes"]
-    G --> J["Bilan statistique"]
+    subgraph P["1. Préparation de l'évaluation"]
+        A["Classeur de correction ODS"] --> B["Génération du fichier d'analyse XML"]
+        B --> C["Sélection des critères et attribution des points"]
+        C --> Z[("Base de données des évaluations")]
+    end
+
+    subgraph E["2. Préparation de la liste des étudiants"]
+        H["Fichier CSV des étudiants"] --> N[("Base de données des listes d'étudiants")]
+    end
+
+    subgraph Q["3. Correction et notation"]
+        D["Évaluation automatique des classeurs ODS"]
+        F["Notation manuelle POINTSPLUS facultative"]
+        D --> G["Calcul de la note finale"]
+        F --> G
+    end
+
+    Z --> D
+    N --> D
+    C --> D
+
+    subgraph R["4. Résultats de l'évaluation"]
+        G --> K["Feedbacks HTML dans une archive ZIP"]
+        G --> I["Fichier CSV des notes"]
+        G --> J["Bilan statistique dans AnalyseCalc"]
+    end
+
+    K --> L["Importation dans Moodle"]
+    I --> L
+
+    style P fill:#e3edf9,stroke:#5483b3
+    style E fill:#eae2f5,stroke:#9575b5
+    style Q fill:#e3f3e5,stroke:#59a36b
+    style R fill:#fff0d6,stroke:#d69b3c
+    style L fill:#f9d9ba,stroke:#e07b22
 ```
 
 Le fichier d'analyse définit ce qui est évalué et le nombre de points attribué à chaque critère. Il peut être réutilisé d'une année à l'autre ou adapté à un autre exercice. Le classeur de correction sert à construire ce fichier, puis les classeurs rendus par les étudiants sont comparés aux critères définis.
