@@ -52,10 +52,12 @@ La fenêtre d'accueil propose principalement deux fonctions.
 ## Créer une évaluation
 
 1. Préparer un classeur de correction au format `.ods`.
-2. Depuis la fenêtre d'accueil, cliquer sur **Créer ou modifier un fichier d'analyse**.
-3. Utiliser **Générer un nouveau fichier d'analyse** (`Ctrl+N`) et sélectionner le classeur de correction.
-4. Dans l'arborescence, sélectionner les critères à évaluer, leur attribuer des points et définir les propriétés de l'évaluation, notamment son titre et son barème.
-5. Cliquer sur **Enregistrer l'évaluation dans la base des évaluations**, puis saisir le nom de la nouvelle évaluation.
+2. Depuis la fenêtre d'accueil, cliquer sur **Générer un nouveau fichier d'analyse** (`Ctrl+N`) et sélectionner le classeur de correction.
+
+   ![Bouton Générer un nouveau fichier d'analyse](Générer_un_fichier_analyse.png)
+
+3. Dans l'arborescence, sélectionner les critères à évaluer, leur attribuer des points et définir les propriétés de l'évaluation, notamment son titre et son barème.
+4. Cliquer sur **Enregistrer l'évaluation dans la base des évaluations**, puis saisir le nom de la nouvelle évaluation.
 
 Lorsque cette première évaluation est enregistrée dans la base, revenir à l'accueil d'AnalyseCalc. Le bouton **Évaluer les fichiers des étudiants** devient accessible. Il est alors possible de charger l'évaluation créée et de sélectionner le dossier contenant les classeurs remis.
 
