@@ -34,7 +34,16 @@ Un fichier XLSX peut être converti au format ODS dans un tableur compatible. V�
 La fenêtre d'accueil propose principalement deux fonctions.
 
 - **Créer ou modifier un fichier d'analyse** ouvre l'éditeur de critères et de barème.
+
+  ![Fenêtre de création et de modification d'un fichier d'analyse](fenetre-create.png)
+
+  *Fenêtre de préparation d'une évaluation, avec l'arborescence du classeur et les informations du fichier d'analyse.*
+
 - **Évaluer les fichiers des étudiants** ouvre la fenêtre de correction collective.
+
+  ![Fenêtre de correction collective des classeurs des étudiants](fenetre-evaluate.png)
+
+  *Fenêtre d'évaluation des étudiants, avec les options de correction et les informations de l'évaluation chargée.*
 
 Dans l'éditeur, générer un fichier d'analyse depuis le classeur de correction, sélectionner les critères et leur attribuer des points. Dans la fenêtre de correction, charger cette analyse et choisir le dossier des remises.
 
