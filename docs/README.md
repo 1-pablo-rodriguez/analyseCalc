@@ -38,11 +38,11 @@ flowchart TD
         D["Évaluation automatique des classeurs ODS"]
         F["Notation manuelle POINTSPLUS facultative"]
         D --> G["Calcul de la note finale"]
-        F --> G
+        F -.-> G
     end
 
     Z --> D
-    N --> D
+    N -.-> D
     M["Dossier contenant les classeurs des étudiants"] --> D
     C -.-> D
 
@@ -61,6 +61,8 @@ flowchart TD
     style R fill:#60431f,stroke:#e0b56c,color:#ffffff,stroke-width:2px
     style L fill:#7c3c1b,stroke:#f1a66e,color:#ffffff,stroke-width:2px
 ```
+
+Les flèches en pointillé indiquent les commandes facultatives.
 
 Le fichier d'analyse définit ce qui est évalué et le nombre de points attribué à chaque critère. Il peut être réutilisé d'une année à l'autre ou adapté à un autre exercice. Le classeur de correction sert à construire ce fichier, puis les classeurs rendus par les étudiants sont comparés aux critères définis.
 
