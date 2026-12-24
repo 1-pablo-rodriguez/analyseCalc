@@ -630,9 +630,13 @@ public class feedback2 {
                 .resultat-entete > div { min-width: 0; max-width: 100%; }
                 .resultat-marque { display: grid; justify-items: end; gap: 8px; text-align: right; }
                 .resultat-logo { display: block; width: clamp(145px, 27vw, 285px); max-width: 100%; height: auto; }
+                .resultat-metadonnees {
+                  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; width: 100%;
+                }
                 .resultat .title { margin-bottom: 6px; }
                 .resultat-etudiant { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
-                .resultat-date { margin: 0; font-size: .9rem; }
+                .resultat-version, .resultat-date { margin: 0; font-size: .9rem; }
+                .resultat-version { text-align: left; }
                 .resultat-libelle {
                   display: block; margin-bottom: 4px; color: #4a6070; font-size: .82rem; font-weight: 650;
                 }
@@ -915,7 +919,10 @@ public class feedback2 {
                   </div>
                   <div class="resultat-marque">
                     %s
-                    <p class="resultat-date"><span class="resultat-libelle">Date du feedback</span>%s</p>
+                    <div class="resultat-metadonnees">
+                      <p class="resultat-version"><span class="resultat-libelle">Version d’AnalyseCalc</span>%s</p>
+                      <p class="resultat-date"><span class="resultat-libelle">Date du feedback</span>%s</p>
+                    </div>
                   </div>
                 </header>
                 <div class="resultat-scores">
@@ -941,7 +948,7 @@ public class feedback2 {
                 <section class="classeur-informations" aria-labelledby="titre-classeur-remis">
                   <h3 id="titre-classeur-remis">Informations du classeur remis par l’étudiant</h3>
                   <dl class="classeur-metadonnees">
-            """.formatted(escapeHtml(nomEtudiant), LOGO_RESULTAT, escapeHtml(dateFeedback),
+            """.formatted(escapeHtml(nomEtudiant), LOGO_RESULTAT, escapeHtml(commandes.version), escapeHtml(dateFeedback),
                 escapeHtml(formatNote.format(note)), escapeHtml(formatNote.format(baremeFinal)),
                 construireStatistiquesEvaluation(statistiquesEvaluation),
                 construireStatistiquesGains(statistiquesEvaluation, vitesseEtudiant, note == 0),
@@ -1048,7 +1055,7 @@ public class feedback2 {
         sb.append("""
               </div>
               <footer class="pied-feedback">
-                <p>Feedback généré par <strong>AnalyseCalc</strong> — Auteur du logiciel : Pablo Rodriguez</p>
+                <p>Feedback généré par <strong>AnalyseCalc</strong></p>
                 <p><a href="https://github.com/1-pablo-rodriguez/analyseCalc" target="_blank" rel="noopener noreferrer">Découvrir AnalyseCalc sur GitHub</a></p>
                 <p>Présentation du projet, code source et informations sur son fonctionnement.</p>
               </footer>

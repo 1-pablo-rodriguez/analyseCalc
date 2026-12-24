@@ -57,6 +57,7 @@ import outils.StatistiquesEvaluation.PointGain;
 import outils.StatistiquesEvaluation.PointsParSeconde;
 import outils.StatistiquesEvaluation.TrancheNotes;
 import outils.StatistiquesReperes;
+import outils.StatistiquesReperes.BilanRepere;
 import outils.feedback2;
 import outils.feedback2.TypeAvertissement;
 import xml.EnsembleFichiers;
@@ -409,19 +410,14 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 						bilanDesDureesSousLeMinimum(analyses, dureeEditionMinimale), BilanEvaluationHtml.ORANGE),
 				new BilanEvaluationHtml.Section("Pénalités liées à la vitesse de gain",
 						bilanDesPenalitesEdition(analyses, pointsPlus != null), BilanEvaluationHtml.ORANGE),
-				new BilanEvaluationHtml.Section("Bilan par repère", bilanDesReperes(analyses), BilanEvaluationHtml.VIOLET),
+				BilanEvaluationHtml.Section.bilanReperes(bilanDesReperes(analyses)),
 				new BilanEvaluationHtml.Section("Empreintes d’erreurs identiques", bilanDesEmpreintes(groupesEmpreintes),
 						BilanEvaluationHtml.VIOLET),
 				new BilanEvaluationHtml.Section("Messages et avertissements",
 						bilanDesMessages(etudiantsAvecMessages.size(), nombreMessages, pointsPlus != null), BilanEvaluationHtml.ORANGE),
 				new BilanEvaluationHtml.Section("Contrôles et archivage", controleDates + bilanArchive, BilanEvaluationHtml.GRIS)
 		};
-		SwingUtilities.invokeLater(() -> {
-			String bilanHtml = BilanEvaluationHtml.creer(txt.getText(), sections);
-			txt.setContentType("text/html");
-			txt.setText(bilanHtml);
-			txt.setCaretPosition(0);
-		});
+		SwingUtilities.invokeLater(() -> BilanEvaluationHtml.afficher(txt, sections));
 	}// Run
 
 	private static String premierRepereMalForme(node element) {
@@ -811,25 +807,14 @@ public class evaluerLesFichiersEtudiants implements Runnable{
 		return bilan.toString();
 	}
 
-	private static String bilanDesReperes(List<creerNodeEvaluationEtudiant> analyses) {
+	private static List<BilanRepere> bilanDesReperes(List<creerNodeEvaluationEtudiant> analyses) {
 		StatistiquesReperes statistiques = new StatistiquesReperes();
 		for (creerNodeEvaluationEtudiant analyse : analyses) {
 			for (node resultat : analyse.retourneAllEnfants("resultat")) {
 				statistiques.ajouterResultat(resultat.getAttributs()::get);
 			}
 		}
-		var reperes = statistiques.bilans();
-		if (reperes.isEmpty()) return "";
-
-		StringBuilder bilan = new StringBuilder("Bilan par repère\n");
-		for (var repere : reperes) {
-			long reussites = repere.reussites();
-			long echecs = repere.total() - reussites;
-			bilan.append(repere.nom()).append(" = ").append(reussites).append(reussites <= 1 ? " réussite sur " : " réussites sur ")
-					.append(repere.total()).append(" (").append(repere.taux()).append("), ")
-					.append(echecs).append(echecs <= 1 ? " échec\n" : " échecs\n");
-		}
-		return bilan.append('\n').toString();
+		return statistiques.bilans();
 	}
 
 	private static void enregistrerEmpreinteErreurs(creerNodeEvaluationEtudiant analyse,
