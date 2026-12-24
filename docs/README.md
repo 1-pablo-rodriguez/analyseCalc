@@ -47,13 +47,13 @@ flowchart TD
     C -.-> D
 
     subgraph R["4. Résultats de l'évaluation"]
-        G --> K["Feedbacks HTML dans une archive ZIP"]
+        G -.-> K["Feedbacks HTML dans une archive ZIP"]
         G --> I["Fichier CSV des notes"]
         G --> J["Bilan statistique dans AnalyseCalc"]
     end
 
-    K --> L["Importation dans Moodle"]
-    I --> L
+    K -.-> L["Importation dans Moodle"]
+    I -.-> L
 
     style P fill:#233e63,stroke:#80a9de,color:#ffffff,stroke-width:2px
     style E fill:#49355f,stroke:#b79cdb,color:#ffffff,stroke-width:2px
