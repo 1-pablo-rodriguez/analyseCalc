@@ -9,6 +9,7 @@
   ![Format ODF](https://img.shields.io/badge/Format-ODS-168a43)
   ![Interface](https://img.shields.io/badge/Interface-Swing-356ca5)
   [![Licence GPL v3](https://img.shields.io/badge/Licence-GPL%20v3-blue)](LICENSE)
+  <img src="docs/drapeau-fr.png" alt="Drapeau français" width="24" height="16"> **Français**
 </div>
 
 [![Télécharger pour Windows](https://img.shields.io/badge/Télécharger%20pour%20Windows-64%20bits-0078D4?style=for-the-badge)](https://github.com/1-pablo-rodriguez/analyseCalc/releases/latest)
