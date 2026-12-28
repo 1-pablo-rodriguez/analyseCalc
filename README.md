@@ -63,42 +63,68 @@ Une évaluation est décrite dans un fichier XML. Elle peut être enregistrée d
 ```mermaid
 flowchart TD
     subgraph P["1. Préparation de l'évaluation"]
-        A["Classeur de correction ODS"] --> B["Génération du fichier d'analyse XML"]
-        B --> C["Sélection des critères et attribution des points"]
-        C --> Z[("Base de données des évaluations")]
+        A@{ img: "./docs/ods.svg", label: "Classeur de correction ODS", pos: "b", h: 60, constraint: "on" }
+        B["Génération du fichier d'analyse XML"]
+        X@{ img: "./docs/xml.svg", label: "Fichier d'analyse XML", pos: "b", h: 60, constraint: "on" }
+        C["Sélection des critères et attribution des points"]
+        Z[("Base de données des évaluations")]
+
+        A --> B
+        B --> X
+        X --> C
+        C --> Z
     end
 
     subgraph E["2. Préparation de la liste des étudiants"]
-        H["Fichier CSV des étudiants"] --> N[("Base de données des listes d'étudiants")]
+        H@{ img: "./docs/csv.svg", label: "Fichier CSV des étudiants", pos: "b", h: 60, constraint: "on" }
+        N[("Base de données des listes d'étudiants")]
+
+        H --> N
     end
 
     subgraph Q["3. Correction et notation"]
         D["Évaluation automatique des classeurs ODS"]
         F["Notation manuelle POINTSPLUS facultative"]
-        D --> G["Calcul de la note finale"]
+        G["Calcul de la note finale"]
+
+        D --> G
         F -.-> G
     end
 
+    M@{ img: "./docs/dossier.svg", label: "Dossier contenant les classeurs des étudiants", pos: "b", h: 60, constraint: "on" }
+
     Z --> D
     N -.-> D
-    M["Dossier contenant les classeurs des étudiants"] --> D
+    M --> D
     C -.-> D
 
     subgraph R["4. Résultats de l'évaluation"]
-        G -.-> K["Feedbacks HTML dans une archive ZIP"]
-        G --> I["Fichier CSV des notes"]
-        G --> J["Bilan statistique dans AnalyseCalc"]
+        K@{ img: "./docs/zip.svg", label: "Feedbacks HTML dans une archive ZIP", pos: "b", h: 60, constraint: "on" }
+        I@{ img: "./docs/csv.svg", label: "Fichier CSV des notes", pos: "b", h: 60, constraint: "on" }
+        J["Bilan statistique dans AnalyseCalc"]
+
+        G -.-> K
+        G --> I
+        G --> J
     end
 
-    K -.-> L["Importation dans Moodle"]
+    L@{ img: "./docs/moodle.svg", label: "Importation dans Moodle", pos: "b", h: 60, constraint: "on" }
+
+    K -.-> L
     I -.-> L
 
+    %% Couleurs des différentes phases
     style P fill:#233e63,stroke:#80a9de,color:#ffffff,stroke-width:2px
     style E fill:#49355f,stroke:#b79cdb,color:#ffffff,stroke-width:2px
     style Q fill:#254c3c,stroke:#80bb94,color:#ffffff,stroke-width:2px
     style R fill:#60431f,stroke:#e0b56c,color:#ffffff,stroke-width:2px
+
+    %% Mise en évidence de Moodle
     style L fill:#7c3c1b,stroke:#f1a66e,color:#ffffff,stroke-width:2px
+
+    %% Mise en évidence de la génération du fichier XML
     style B fill:#ffd166,stroke:#e69500,color:#302000,stroke-width:3px,font-weight:bold
+
 ```
 
 Les flèches en pointillé indiquent les commandes facultatives.
