@@ -124,7 +124,6 @@ flowchart TD
 
     %% Mise en évidence de la génération du fichier XML
     style B fill:#ffd166,stroke:#e69500,color:#302000,stroke-width:3px,font-weight:bold
-
 ```
 
 Les flèches en pointillé indiquent les commandes facultatives.
