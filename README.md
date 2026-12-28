@@ -59,6 +59,7 @@ Une évaluation est décrite dans un fichier XML. Elle peut être enregistrée d
 
 ### Parcours d'une évaluation
 
+
 ```mermaid
 flowchart TD
     subgraph P["1. Préparation de l'évaluation"]
@@ -97,6 +98,7 @@ flowchart TD
     style Q fill:#254c3c,stroke:#80bb94,color:#ffffff,stroke-width:2px
     style R fill:#60431f,stroke:#e0b56c,color:#ffffff,stroke-width:2px
     style L fill:#7c3c1b,stroke:#f1a66e,color:#ffffff,stroke-width:2px
+    style B fill:#ffd166,stroke:#e69500,color:#302000,stroke-width:3px,font-weight:bold
 ```
 
 Les flèches en pointillé indiquent les commandes facultatives.
