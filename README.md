@@ -91,10 +91,13 @@ flowchart TD
         F -.-> G
     end
 
+T@{ img: "https://raw.githubusercontent.com/1-pablo-rodriguez/analyseWriter/4.0.2/docs/moodle.svg", label: "Téléchargement des travaux depuis Moodle", pos: "b", h: 60, constraint: "on" }
+
     M@{ img: "https://raw.githubusercontent.com/1-pablo-rodriguez/analyseCalc/main/docs/dossier.svg", label: "Dossier contenant les classeurs des étudiants", pos: "b", h: 60, constraint: "on" }
 
     Z --> D
     N -.-> D
+    T -.-> M
     M --> D
     C -.-> D
 
