@@ -1,0 +1,40 @@
+
+# Compilation Java
+/bin/
+*.class
+
+# Parametres Eclipse locaux
+/.settings/*
+!/.settings/org.eclipse.jdt.core.prefs
+
+# Donnees pedagogiques et confidentielles
+/base/
+/BaseEtdudiant/
+/feedback/
+/*.xml
+/*.csv
+/*.ods
+/*.xlsx
+/*.html
+/src/nAnalyse.xml
+
+# Executables et archives a la racine
+/*.jar
+/*.zip
+
+# Originaux graphiques
+/images/
+
+# Fichiers generes par l'installateur
+/installation/Output/
+/installation/build/
+
+# Synchronisation OwnCloud
+/.owncloudsync.log
+/.sync_*.db*
+
+# Fichiers temporaires
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini
