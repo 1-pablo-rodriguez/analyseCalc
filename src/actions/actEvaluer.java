@@ -22,7 +22,7 @@ public class actEvaluer extends AbstractAction{
 	private static final long serialVersionUID = 1L;
 	{
         putValue( Action.NAME, "Evaluer" );
-        putValue( Action.SMALL_ICON, new ImageIcon( getClass().getResource("/evaluate.png") ) );
+        putValue( Action.SMALL_ICON, new ImageIcon( getClass().getResource("/resources/evaluate.png") ) );
         putValue( Action.MNEMONIC_KEY, KeyEvent.VK_E );
         putValue( Action.SHORT_DESCRIPTION, "Evaluer un node (CTRL+E)" );
         putValue( Action.ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_E, KeyEvent.CTRL_DOWN_MASK) ); 
