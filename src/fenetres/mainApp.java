@@ -181,6 +181,15 @@ public class mainApp extends JFrame {
 			getContentPane().add(lblpath);
 			
 			
+			System.out.println("Version Java : " 
+			+ System.getProperty("java.version"));
+
+			System.out.println("Distribution Java : " 
+			    + System.getProperty("java.vendor"));
+
+			System.out.println("Répertoire Java : " 
+			    + System.getProperty("java.home"));
+			
 			actCharge.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
 					new recupeNodeBaseEvaluations();
