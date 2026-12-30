@@ -85,14 +85,14 @@ public final class about extends JFrame {
 	
 		
 		
-		JLabel lblCommentaire = new JLabel("<HTML>Outil permettant l’évaluation des fichiers réalisés par des étudiants avec un traitement de texte au format ODF.</html>");
+		JLabel lblCommentaire = new JLabel("<HTML>Outil permettant l'évaluation des classeurs réalisés par des étudiants avec un tableur au format OpenDocument (ODS).</html>");
 		lblCommentaire.setFont(new Font("Tahoma", Font.PLAIN, 14));
 		lblCommentaire.setHorizontalAlignment(SwingConstants.LEFT);
 		lblCommentaire.setVerticalAlignment(SwingConstants.TOP);
 		lblCommentaire.setBounds(20, 212, 472, 46);
 		getContentPane().add(lblCommentaire);
 		
-		JLabel lblLicence = new JLabel("<HTML><B><U>Licence : GNU GLP 3.0</U></B>  </HTML>");
+		JLabel lblLicence = new JLabel("<HTML><B><U>Licence : GNU GPL 3.0</U></B>  </HTML>");
 		lblLicence.setFont(new Font("Tahoma", Font.PLAIN, 14));
 		lblLicence.setBounds(305, 249, 187, 35);
 		getContentPane().add(lblLicence);

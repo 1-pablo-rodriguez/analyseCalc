@@ -20,11 +20,10 @@ public class actAttribut extends AbstractAction{
 	 */
 	private static final long serialVersionUID = 1L;
 	{
-        putValue( Action.NAME, "Evaluer les attributs Writer" );
+        putValue( Action.NAME, "Evaluer les attributs du classeur" );
         putValue( Action.SMALL_ICON, new ImageIcon(create.class.getResource("/resources/attributmini.png")) );
         putValue( Action.LARGE_ICON_KEY, new ImageIcon(create.class.getResource("/resources/attributmini.png")) );
-        putValue( Action.SHORT_DESCRIPTION, "Evaluer les attributs du traitement de texte Writer" );
-
+        putValue( Action.SHORT_DESCRIPTION, "Évaluer les attributs du classeur au format OpenDocument (ODS)." );
     }
 	@Override
 	public void actionPerformed(ActionEvent e) {

@@ -32,7 +32,7 @@ public class commandes {
 	public static Boolean newVersion = false;
 	public static String nameNewVersion = "";
 	public static String branch = "Origin";
-	public static String Annee ="2024";
+	public static String Annee ="2026";
 	public static String versionEvaluation = "";
 	
 	
