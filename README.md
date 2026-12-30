@@ -230,6 +230,35 @@ L'enseignant définit le barème et le coefficient de progression de l'évaluati
 
 Par exemple, avec 75 % des points et un barème de 20, l'étudiant obtient 15/20 avec un coefficient de 1 et 11,25/20 avec un coefficient de 2.
 
+### Simulateur interactif du coefficient de progression
+
+Le coefficient de progression permet à l'enseignant d'adapter
+la transformation des points obtenus en note selon ses
+objectifs pédagogiques.
+
+Le simulateur permet de modifier le coefficient de progression,
+le pourcentage des points obtenus et le barème de l'évaluation,
+puis d'observer immédiatement leur influence sur la note.
+
+<p align="center">
+  <a href="https://1-pablo-rodriguez.github.io/analyseCalc/simulateur-progression.html">
+    <img src="docs/simulateur-progression.svg"
+         alt="Courbes de progression de la note selon différents coefficients"
+         width="650">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://1-pablo-rodriguez.github.io/analyseCalc/simulateur-progression.html">
+    <img src="https://img.shields.io/badge/Simulateur-Ouvrir%20le%20simulateur%20interactif-355F91?style=for-the-badge"
+         alt="Ouvrir le simulateur interactif">
+  </a>
+</p>
+
+La simulation porte sur la note automatique, avant
+l'application des pénalités et de la notation manuelle
+complémentaire POINTSPLUS.
+
 ### Associer une notation manuelle
 
 L'enseignant peut combiner la correction automatique et sa propre appréciation, par exemple pour évaluer la pertinence d'une analyse ou d'une production complémentaire.

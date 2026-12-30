@@ -33,6 +33,34 @@ Le coefficient permet à l'enseignant d'adapter la progression de la note à la 
 
 Lorsque l'option de prise en compte de la durée de l'évaluation est activée, chaque minute supplémentaire de durée d'édition enregistrée augmente le coefficient de 0,1. Les fractions de minute sont prises en compte proportionnellement.
 
+### Expérimenter le coefficient de progression
+
+Le simulateur interactif permet de visualiser la relation
+entre les points obtenus et la note automatique.
+
+Pour comprendre le rôle du coefficient :
+
+1. Fixez le barème à 20.
+2. Sélectionnez un taux de réussite de 75 %.
+3. Positionnez le coefficient de progression à 1.
+4. Diminuez progressivement le coefficient jusqu'à 0,5.
+5. Augmentez ensuite le coefficient jusqu'à 3.
+6. Comparez les notes obtenues avec la note proportionnelle.
+
+<p align="center">
+  <a href="https://1-pablo-rodriguez.github.io/analyseCalc/simulateur-progression.html">
+    <img src="simulateur-progression.svg"
+         alt="Comparaison des courbes de progression"
+         width="650">
+  </a>
+</p>
+
+[![Lancer la simulation](https://img.shields.io/badge/Simulation-Modifier%20le%20coefficient-355F91?style=for-the-badge)](https://1-pablo-rodriguez.github.io/analyseCalc/simulateur-progression.html)
+
+Le coefficient ne modifie pas les points gagnés par
+l'étudiant. Il modifie la fonction mathématique qui
+transforme ces points en note.
+
 ### Notation manuelle
 
 Si POINTSPLUS est activé, la note manuelle s'ajoute à la note automatique après application de ses éventuelles pénalités. Le barème final est la somme des deux barèmes.
