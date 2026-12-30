@@ -231,4 +231,122 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-Eclipse Temurin — Les notices et licences du runtime Java se trouvent dans le dossier runtime/legal.
+Eclipse Temurin — Java 25 LTS
+============================
+
+Distribution : Eclipse Adoptium
+Version : 25.0.5.1+2-LTS
+Architecture : Windows x64
+Composant : Java Runtime Environment (JRE)
+
+Le runtime Java est redistribué sans modification
+de ses composants logiciels.
+
+OpenJDK est principalement distribué sous licence
+GNU General Public License, version 2, avec
+Classpath Exception.
+
+Les textes de licence, notices et informations
+relatives aux composants tiers sont disponibles
+dans les emplacements suivants :
+
+    runtime/legal/
+    runtime/NOTICE
+
+Site officiel :
+https://adoptium.net/
+
+Dépôt des distributions Eclipse Temurin 25 :
+https://github.com/adoptium/temurin25-binaries
+
+Références du code source du runtime redistribué
+------------------------------------------------
+
+Dépôt du code source OpenJDK :
+https://github.com/adoptium/jdk25u.git
+
+Révision du code source :
+1513e3f76ff3
+
+Dépôt du système de construction :
+https://github.com/adoptium/temurin-build.git
+
+Révision du système de construction :
+8d9fd6fa96e5066571a13823b07c2934e5958d8b
+
+Launch4j 3.50 — Licence du lanceur Windows
+=========================================
+
+Le lanceur analyseCalc.exe est construit avec Launch4j.
+
+Site officiel :
+https://launch4j.sourceforge.net/
+
+Launch4j (http://launch4j.sourceforge.net/)
+Cross-platform Java application wrapper for creating Windows native executables.
+
+Copyright (c) 2004, 2015 Grzegorz Kowal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+Except as contained in this notice, the name(s) of the above copyright holders
+shall not be used in advertising or otherwise to promote the sale, use or other
+dealings in this Software without prior written authorization.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Inno Setup 6.2.2
+================
+
+L'installateur Windows d'analyseCalc est construit
+avec Inno Setup.
+
+Site officiel :
+https://jrsoftware.org/
+
+Inno Setup License
+==================
+
+Except where otherwise noted, all of the documentation and software included in the Inno Setup
+package is copyrighted by Jordan Russell.
+
+Copyright (C) 1997-2023 Jordan Russell. All rights reserved.
+Portions Copyright (C) 2000-2023 Martijn Laan. All rights reserved.
+
+This software is provided "as-is," without any express or implied warranty. In no event shall the
+author be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial
+applications, and to alter and redistribute it, provided that the following conditions are met:
+
+1. All redistributions of source code files must retain all copyright notices that are currently in
+   place, and this list of conditions without modification.
+
+2. All redistributions in binary form must retain all occurrences of the above copyright notice and
+   web site addresses that are currently in place (for example, in the About boxes).
+
+3. The origin of this software must not be misrepresented; you must not claim that you wrote the
+   original software. If you use this software to distribute a product, an acknowledgment in the
+   product documentation would be appreciated but is not required.
+
+4. Modified versions in source or binary form must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+
+Jordan Russell
+jr-2020 AT jrsoftware.org
+https://jrsoftware.org/

@@ -5,7 +5,7 @@
 
   **Évaluer les compétences sur tableur et accompagner les apprentissages**
 
-  ![Java](https://img.shields.io/badge/Java-19-orange)
+  ![Java](https://img.shields.io/badge/Java-25%20LTS-orange)
   ![Format ODF](https://img.shields.io/badge/Format-ODS-168a43)
   ![Interface](https://img.shields.io/badge/Interface-Swing-356ca5)
   [![Licence GPL v3](https://img.shields.io/badge/Licence-GPL%20v3-blue)](LICENSE)
@@ -290,7 +290,7 @@ AnalyseCalc traite les classeurs au format `.ods`, notamment ceux produits avec 
 2. Ouvrir le fichier et suivre l'assistant d'installation en français.
 3. Lancer AnalyseCalc depuis le menu Démarrer.
 
-L'installateur intègre Java 21 (Eclipse Temurin), les bibliothèques nécessaires et une base d'évaluations vierge pour une nouvelle installation. Il est donc possible d'utiliser AnalyseCalc sans installation préalable de Java.
+À partir de la version 3.2.0, l'installateur intègre Java 25 LTS (Eclipse Temurin), les bibliothèques nécessaires et une base d'évaluations vierge pour une nouvelle installation. Il est donc possible d'utiliser AnalyseCalc sans installation préalable de Java.
 
 Les autres versions sont disponibles dans les [Releases GitHub](https://github.com/1-pablo-rodriguez/analyseCalc/releases).
 
@@ -300,15 +300,47 @@ Les autres versions sont disponibles dans les [Releases GitHub](https://github.c
 git clone https://github.com/1-pablo-rodriguez/analyseCalc.git
 ```
 
-Le projet est développé en Java avec une interface Swing et peut être ouvert dans un environnement de développement tel qu'Eclipse.
+Le projet est développé en Java 25 LTS avec une interface Swing. Les fichiers de configuration Eclipse et les bibliothèques nécessaires sont inclus dans le dépôt.
 
-Pour reconstituer le projet de compilation à partir des sources, configurer Java 19 et le dossier source `src`, puis ajouter les bibliothèques Zip4j 1.2.7 et MigLayout Swing au classpath. La classe de lancement est `fenetres.mainApp`.
+### Ouvrir le projet dans Eclipse
 
-Les scripts de création de l'installateur Windows sont disponibles dans le [dossier installation](installation/).
+1. Installer un JDK 25 LTS et une version d'Eclipse compatible avec Java 25.
+2. Dans Eclipse, choisir **File > Import > General > Existing Projects into Workspace**.
+3. Sélectionner le répertoire cloné, sans copier le projet dans le workspace.
+4. Vérifier que l'environnement d'exécution `JavaSE-25` est associé à un JDK 25.
+5. Lancer `src/fenetres/mainApp.java` avec **Run As > Java Application**.
+
+Les sources et ressources sont dans `src/`, les dépendances dans `lib/` et les fichiers compilés dans `bin/`. Le projet utilise UTF-8. Les bibliothèques Zip4j 1.2.7 et MigLayout 3.7.4 sont déjà configurées dans `.classpath`.
+
+### Construire l'installateur Windows
+
+Les scripts sont disponibles dans le [dossier installation](installation/).
+
+Prérequis : Windows x64, Windows PowerShell 5.1 ou compatible, JDK 25, Launch4j 3.50 et Inno Setup 6 (construction validée avec la version 6.2.2).
+
+Télécharger le JRE Temurin 25 Windows x64 au format ZIP et sa somme SHA-256 officielle depuis les [distributions Temurin 25](https://github.com/adoptium/temurin25-binaries/releases). Placer l'archive `OpenJDK25U-jre_x64_windows_hotspot_*.zip` dans `installation/build/cache/` ainsi que le fichier `temurin25.sha256` contenant uniquement les 64 caractères hexadécimaux de la somme officielle. Le cache doit contenir une seule archive Java 25 si aucun chemin explicite n'est fourni.
+
+Depuis la racine du projet, adapter le chemin du JDK à son installation locale :
+
+```powershell
+.\installation\Construire-Installation.ps1 -Jdk "C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot" -VersionTest
+```
+
+Le script vérifie la somme SHA-256, compile les sources avec `javac --release 25`, assemble le JAR et ses ressources, intègre les bibliothèques et le runtime, puis génère le lanceur Launch4j et l'installateur Inno Setup. Les paramètres `-Launch4j`, `-InnoSetup`, `-RuntimeZip` et `-RuntimeSha256` permettent d'adapter les chemins et le runtime. Les installateurs sont générés dans `installation/Output/`.
+
+Pour une construction définitive, retirer `-VersionTest`. Le numéro de version est lu dans `src/calc/commandes.java`. Le script refuse d'écraser un installateur portant déjà le même nom.
+
+### Données pédagogiques et confidentialité
+
+Les bases d'évaluations, listes d'étudiants, résultats et feedbacks sont des données locales. Les règles du fichier `.gitignore` excluent notamment les dossiers `base/`, `BaseEtdudiant/`, `feedback/` et les fichiers de données à la racine du projet. Vérifier systématiquement les fichiers sélectionnés avant chaque commit : les exclusions Git ne remplacent ni une sauvegarde ni un contrôle de confidentialité.
+
+La migration a été validée par clonage dans un nouvel espace de travail Eclipse, compilation indépendante et installation propre sur le PC Windows de développement. Un test sur une seconde machine sans Java préinstallé reste à effectuer.
 
 ## Technologies utilisées
 
-- Java et Swing pour l'application de bureau.
+- Java 25 LTS et Swing pour l'application de bureau.
+- Zip4j 1.2.7 et MigLayout 3.7.4 pour les bibliothèques externes.
+- Eclipse Temurin 25, Launch4j 3.50 et Inno Setup 6 pour la distribution Windows.
 - OpenDocument et XML pour l'analyse des classeurs et la définition des évaluations.
 - HTML, CSS, SVG et JavaScript pour les feedbacks interactifs.
 - SHA-256 pour les empreintes des erreurs.
@@ -318,5 +350,7 @@ Les scripts de création de l'installateur Windows sont disponibles dans le [dos
 Les propositions d'amélioration, les retours d'usage et les signalements de problèmes sont les bienvenus dans les [Issues GitHub](https://github.com/1-pablo-rodriguez/analyseCalc/issues).
 
 AnalyseCalc est un logiciel libre distribué sous licence [GNU General Public License v3.0](LICENSE).
+
+Les notices des composants tiers sont disponibles dans [installation/Licences-tierces.txt](installation/Licences-tierces.txt) et [lib/licenses/](lib/licenses/). Les licences du runtime embarqué sont conservées dans `runtime/legal/` et `runtime/NOTICE`.
 
 **Auteur et développeur — Pablo Rodriguez**

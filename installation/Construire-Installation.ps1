@@ -1,12 +1,12 @@
-param(
-    [string]$Jdk = 'C:\Program Files\Java\jdk-19',
+﻿param(
+    [string]$Jdk = 'C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot',
     [string]$Zip4j = '',
     [string]$MigLayout = '',
-    [string]$CompilateurEclipse = (Join-Path $env:USERPROFILE '.p2\pool\plugins\org.eclipse.jdt.core.compiler.batch_3.33.0.v20230218-1114.jar'),
     [string]$Launch4j = 'C:\Program Files (x86)\Launch4j',
     [string]$InnoSetup = 'C:\Program Files (x86)\Inno Setup 6',
     [string]$RuntimeZip = '',
-    [string]$RuntimeSha256 = ''
+    [string]$RuntimeSha256 = '',
+    [switch]$VersionTest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,12 +19,12 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 New-Item -ItemType Directory -Force -Path $build,$cache | Out-Null
 
 if ([string]::IsNullOrWhiteSpace($RuntimeZip)) {
-    $archives = @(Get-ChildItem -LiteralPath $cache -File -Filter 'OpenJDK21U-jre_x64_windows_hotspot_*.zip')
+    $archives = @(Get-ChildItem -LiteralPath $cache -File -Filter 'OpenJDK25U-jre_x64_windows_hotspot_*.zip')
     if ($archives.Count -ne 1) {
-        throw 'Indiquez le fichier ZIP Temurin 21 x64 avec -RuntimeZip et sa somme SHA-256 avec -RuntimeSha256.'
+        throw 'Indiquez le fichier ZIP Temurin 25 x64 avec -RuntimeZip et sa somme SHA-256 avec -RuntimeSha256.'
     }
     $RuntimeZip = $archives[0].FullName
-    $RuntimeSha256 = (Get-Content -LiteralPath (Join-Path $cache 'temurin.sha256') -Raw).Trim()
+    $RuntimeSha256 = (Get-Content -LiteralPath (Join-Path $cache 'temurin25.sha256') -Raw).Trim()
 }
 if ($RuntimeSha256 -notmatch '^[a-fA-F0-9]{64}$' -or
     (Get-FileHash -LiteralPath $RuntimeZip -Algorithm SHA256).Hash -ine $RuntimeSha256) {
@@ -32,6 +32,7 @@ if ($RuntimeSha256 -notmatch '^[a-fA-F0-9]{64}$' -or
 }
 
 $java = Join-Path $Jdk 'bin\java.exe'
+$javac = Join-Path $Jdk 'bin\javac.exe'
 $jar = Join-Path $Jdk 'bin\jar.exe'
 
 if ([string]::IsNullOrWhiteSpace($Zip4j)) {
@@ -43,8 +44,18 @@ if ([string]::IsNullOrWhiteSpace($MigLayout)) {
 }
 $l4j = Join-Path $Launch4j 'launch4jc.exe'
 $iscc = Join-Path $InnoSetup 'ISCC.exe'
-foreach ($fichier in @($java,$jar,$Zip4j,$migLayout,$CompilateurEclipse,$l4j,$iscc)) {
-    if (-not (Test-Path -LiteralPath $fichier -PathType Leaf)) { throw "Fichier introuvable : $fichier" }
+foreach ($fichier in @(
+    $java,
+    $javac,
+    $jar,
+    $Zip4j,
+    $MigLayout,
+    $l4j,
+    $iscc
+)) {
+    if (-not (Test-Path -LiteralPath $fichier -PathType Leaf)) {
+        throw "Fichier introuvable : $fichier"
+    }
 }
 
 $commandes = Get-Content -LiteralPath (Join-Path $projet 'src\calc\commandes.java') -Raw
@@ -52,6 +63,24 @@ if ($commandes -notmatch 'public\s+static\s+String\s+version\s*=\s*"V?(\d+\.\d+\
     throw "Impossible de déterminer la version d’analyseCalc."
 }
 $version = $Matches[1]
+# Determination du nom de l'installateur.
+$nomInstallateur = "Installation_analyseCalc_${version}_x64"
+
+if ($VersionTest) {
+    $horodatage = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $nomInstallateur = "${nomInstallateur}_TEST_Java25_${horodatage}"
+}
+
+$sortie = Join-Path $PSScriptRoot 'Output'
+$installateur = Join-Path $sortie "$nomInstallateur.exe"
+
+# Protection contre l'ecrasement d'un installateur existant.
+if (Test-Path -LiteralPath $installateur) {
+    throw "Un installateur existe deja : $installateur"
+}
+
+Write-Host "Installateur cible : $installateur"
+
 
 # Les seuls dossiers effacés sont les répertoires de compilation générés par ce script.
 $racineBuild = (Resolve-Path -LiteralPath $build).Path
@@ -73,8 +102,16 @@ $listeSources = Join-Path $build 'sources.txt'
 $argumentsSources = $sources | ForEach-Object { '"' + $_.FullName.Replace('\','/') + '"' }
 [IO.File]::WriteAllLines($listeSources,[string[]]$argumentsSources,$utf8)
 
-& $java -jar $CompilateurEclipse -19 -encoding UTF-8 -nowarn -d $classes -classpath "$Zip4j;$migLayout" "@$listeSources"
-if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation Java.' }
+& $javac `
+    --release 25 `
+    -encoding UTF-8 `
+    -classpath "$Zip4j;$MigLayout" `
+    -d $classes `
+    "@$listeSources"
+
+if ($LASTEXITCODE -ne 0) {
+    throw 'Échec de la compilation Java.'
+}
 
 Copy-Item -LiteralPath (Join-Path $projet 'src\resources') -Destination $classes -Recurse
 New-Item -ItemType Directory -Path (Join-Path $payload 'lib') | Out-Null
@@ -111,7 +148,7 @@ try {
     $writer.Dispose()
 }
 
-Write-Host 'Préparation du runtime Temurin 21'
+Write-Host 'Préparation du runtime Temurin 25'
 $extraction = Join-Path $payload 'extraction'
 Expand-Archive -LiteralPath $RuntimeZip -DestinationPath $extraction
 $runtimes = @(Get-ChildItem -LiteralPath $extraction -Directory)
@@ -120,6 +157,42 @@ if ($runtimes.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $runtimes[
 }
 Move-Item -LiteralPath $runtimes[0].FullName -Destination (Join-Path $payload 'runtime')
 Remove-Item -LiteralPath $extraction
+# Verification du runtime Java embarque.
+$runtime = Join-Path $payload 'runtime'
+$runtimeJava = Join-Path $runtime 'bin\java.exe'
+$runtimeJavaw = Join-Path $runtime 'bin\javaw.exe'
+$runtimeRelease = Join-Path $runtime 'release'
+
+foreach ($fichier in @($runtimeJava,$runtimeJavaw,$runtimeRelease)) {
+    if (-not (Test-Path -LiteralPath $fichier -PathType Leaf)) {
+        throw "Runtime incomplet : $fichier"
+    }
+}
+
+# Verification de la presence des licences du runtime.
+$runtimeLegal = Join-Path $runtime 'legal'
+
+if (-not (Test-Path -LiteralPath $runtimeLegal -PathType Container)) {
+    throw "Les licences du runtime Java sont introuvables."
+}
+$infosRuntime = Get-Content -LiteralPath $runtimeRelease -Raw
+
+if ($infosRuntime -notmatch '(?m)^JAVA_VERSION="25(?:[.+-][^"]*)?"\s*$') {
+    throw "Le runtime embarque ne correspond pas a Java 25."
+}
+
+if ($infosRuntime -notmatch '(?m)^OS_ARCH="(?:amd64|x86_64)"\s*$') {
+    throw "Le runtime embarque ne correspond pas a une architecture x64."
+}
+
+Write-Host "Verification du runtime embarque"
+& $runtimeJava -version
+
+if ($LASTEXITCODE -ne 0) {
+    throw "Le runtime Java embarque ne fonctionne pas."
+}
+
+Write-Host "Runtime Java 25 x64 valide." -ForegroundColor Green
 
 # Une base vierge est fournie uniquement pour les nouvelles installations.
 [IO.File]::WriteAllText((Join-Path $payload 'indexBaseEvaluation.xml'),'<indexBaseEvaluation version="1"></indexBaseEvaluation>',$utf8)
@@ -138,7 +211,7 @@ $configuration = Join-Path $payload 'launch4j.xml'
   <jre>
     <path>runtime</path>
     <requires64Bit>true</requires64Bit>
-    <minVersion>19</minVersion>
+    <minVersion>25</minVersion>
   </jre>
 </launch4jConfig>
 "@,$utf8)
@@ -148,7 +221,22 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $payload 'an
 }
 Remove-Item -LiteralPath $configuration
 
-Write-Host "Compilation de l’installateur Inno Setup"
-& $iscc "/DMyAppVersion=$version" "/DPayloadDir=$payload" (Join-Path $PSScriptRoot 'AnalyseCalc.iss')
-if ($LASTEXITCODE -ne 0) { throw "Échec de la création de l’installateur." }
-Get-Item -LiteralPath (Join-Path $PSScriptRoot "Output\Installation_analyseCalc_${version}_x64.exe")
+Write-Host "Compilation de l'installateur Inno Setup"
+
+& $iscc `
+    "/DMyAppVersion=$version" `
+    "/DPayloadDir=$payload" `
+    "/F$nomInstallateur" `
+    (Join-Path $PSScriptRoot 'AnalyseCalc.iss')
+
+if ($LASTEXITCODE -ne 0) {
+    throw "Echec de la creation de l'installateur."
+}
+
+if (-not (Test-Path -LiteralPath $installateur -PathType Leaf)) {
+    throw "Installateur introuvable : $installateur"
+}
+
+Write-Host "Construction terminee avec succes." -ForegroundColor Green
+
+Get-Item -LiteralPath $installateur

@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "3.0.0"
+  #define MyAppVersion "3.2.0"
 #endif
 #ifndef PayloadDir
   #define PayloadDir "build\payload"
