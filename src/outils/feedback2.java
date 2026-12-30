@@ -1619,7 +1619,7 @@ public class feedback2 {
     }
 
     private static String chargerLogoResultat() {
-        try (InputStream logo = feedback2.class.getResourceAsStream("/accueilanalyseCalcl.svg")) {
+    	try (InputStream logo = feedback2.class.getResourceAsStream("/resources/accueilanalyseCalcl.svg")) {
             if (logo == null) return "";
             String image = Base64.getEncoder().encodeToString(logo.readAllBytes());
             return "<img class=\"resultat-logo\" src=\"data:image/svg+xml;base64," + image

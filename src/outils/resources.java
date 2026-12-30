@@ -69,7 +69,7 @@ public class resources {
 	 */
 	public void getLicence(String path) throws IOException {
 		ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
-		InputStream is = classLoader.getResourceAsStream("licence.txt");
+		InputStream is = classLoader.getResourceAsStream("resources/licence.txt");
 
 		if(is!=null) {
 			Reader initialReader  = new BufferedReader(new InputStreamReader(is, "UTF-8"));

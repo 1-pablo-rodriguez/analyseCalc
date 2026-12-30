@@ -1,6 +1,6 @@
 param(
     [string]$Jdk = 'C:\Program Files\Java\jdk-19',
-    [string]$Zip4j = (Join-Path $env:USERPROFILE 'eclipse-workspace\zip4j-1.2.7.jar'),
+    [string]$Zip4j = '',
     [string]$MigLayout = '',
     [string]$CompilateurEclipse = (Join-Path $env:USERPROFILE '.p2\pool\plugins\org.eclipse.jdt.core.compiler.batch_3.33.0.v20230218-1114.jar'),
     [string]$Launch4j = 'C:\Program Files (x86)\Launch4j',
@@ -33,7 +33,14 @@ if ($RuntimeSha256 -notmatch '^[a-fA-F0-9]{64}$' -or
 
 $java = Join-Path $Jdk 'bin\java.exe'
 $jar = Join-Path $Jdk 'bin\jar.exe'
-if ([string]::IsNullOrWhiteSpace($MigLayout)) { $MigLayout = Join-Path $projet 'miglayout15-swing.jar' }
+
+if ([string]::IsNullOrWhiteSpace($Zip4j)) {
+    $Zip4j = Join-Path $projet 'lib\zip4j-1.2.7.jar'
+}
+
+if ([string]::IsNullOrWhiteSpace($MigLayout)) {
+    $MigLayout = Join-Path $projet 'lib\miglayout15-swing.jar'
+}
 $l4j = Join-Path $Launch4j 'launch4jc.exe'
 $iscc = Join-Path $InnoSetup 'ISCC.exe'
 foreach ($fichier in @($java,$jar,$Zip4j,$migLayout,$CompilateurEclipse,$l4j,$iscc)) {
@@ -70,9 +77,6 @@ $argumentsSources = $sources | ForEach-Object { '"' + $_.FullName.Replace('\','/
 if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation Java.' }
 
 Copy-Item -LiteralPath (Join-Path $projet 'src\resources') -Destination $classes -Recurse
-Copy-Item -LiteralPath (Join-Path $projet 'images\accueilanalyseCalcl.svg') -Destination $classes
-Copy-Item -LiteralPath (Join-Path $projet 'src\resources\evaluate.png') -Destination $classes
-Copy-Item -LiteralPath (Join-Path $projet 'src\resources\licence.txt') -Destination $classes
 New-Item -ItemType Directory -Path (Join-Path $payload 'lib') | Out-Null
 Copy-Item -LiteralPath $Zip4j -Destination (Join-Path $payload 'lib\zip4j-1.2.7.jar')
 Copy-Item -LiteralPath $migLayout -Destination (Join-Path $payload 'lib\miglayout15-swing.jar')
