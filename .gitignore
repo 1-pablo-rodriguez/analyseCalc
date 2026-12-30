@@ -3,9 +3,10 @@
 /bin/
 *.class
 
-# Parametres Eclipse locaux
+# Paramètres Eclipse locaux
 /.settings/*
 !/.settings/org.eclipse.jdt.core.prefs
+!/.settings/org.eclipse.core.resources.prefs
 
 # Donnees pedagogiques et confidentielles
 /base/
