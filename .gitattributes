@@ -1,0 +1,8 @@
+# Normaliser les fichiers texte en LF, quel que soit le réglage local de core.autocrlf.
+* text=auto eol=lf
+
+# Préserver les images, les archives Java et les classeurs OpenDocument.
+*.png binary
+*.ico binary
+*.jar binary
+*.ods binary
